@@ -1,0 +1,1108 @@
+---
+title: "A general method for estimating reliability using Bayesian Measurement Uncertainty"
+shorttitle: "Relative Measurement Uncertainty"
+author:
+  - name: "Giacomo Bignardi"
+    corresponding: true
+    email: bignardig@outlook.com
+    affiliations:
+      - ref: sgdp
+  - name: "Rogier A. Kievit*"
+    affiliations:
+      - ref: radboud
+  - name: "Paul-Christian Bürkner*"
+    affiliations:
+      - ref: dortmund
+affiliations:
+  - id: sgdp
+    name: "Social, Genetic and Developmental Psychiatry Centre, King's College London"
+  - id: radboud
+    name: "Radboud University Medical Center, Radboud University"
+  - id: dortmund
+    name: "Department of Statistics, TU Dortmund University"
+author-note:
+  disclosures:
+    authorship-agreements: "*Joint Senior Co-Authors."
+    related-report: "This manuscript has been pre-printed at PsyArXiv: https://osf.io/preprints/psyarxiv/h54k8."
+    financial-support: "This work was performed using resources provided by the Cambridge Service for Data Driven Discovery (CSD3) operated by the University of Cambridge Research Computing Service (www.csd3.cam.ac.uk), provided by Dell EMC and Intel using Tier-2 funding from the Engineering and Physical Sciences Research Council (capital grant EP/T022159/1), and DiRAC funding from the Science and Technology Facilities Council (www.dirac.ac.uk). GB is supported in part by a Wellcome Trust Senior Research Fellowship awarded to Tom A. McAdams (grant number 220382/Z/20/Z) and previously a Klaus J Jacobs Prize to Sarah-Jayne Blakemore. GB has received travel grants from The Guarantors of Brain, Charles Slater Fund and Churchill College, Cambridge to present this work. RAK is supported by the European Union (ERC StG, CODEC, grant number 101040534) and a Hypatia Fellowship (RadboudUMC)."
+date: today
+license: "CC BY"
+preprint: "https://osf.io/preprints/psyarxiv/h54k8"
+title-note: "*Joint Senior Co-Authors. Correspondence: bignardig@outlook.com"
+floatsintext: true
+numbered-lines: false
+abstract: |
+  Because unreliable measurement can lead to lower statistical power, attenuated effect sizes and residual confounding, reliability should be routinely reported. However, estimating reliability is challenging for complex cognitive and behavioural assessments, because test-retest data are often unavailable and most single-administration methods are designed for fixed-item questionnaires. We introduce relative measurement uncertainty (RMU), a Bayesian procedure for estimating reliability that applies to any measurement model with subject-level parameters, including computational models. RMU draws pairs of samples from each subject's posterior and calculates the correlation between draws. We show analytically that the RMU point estimate converges to classical test theory reliability for a simple multilevel model. We provide an R function for computing RMU and illustrate how to apply it to mean score and reinforcement learning models fitted using the R packages *brms* and *hBayesDM,* respectively. In simulations, RMU provided accurate reliability estimates and well-calibrated uncertainty intervals across linear factor, signal detection and reinforcement learning models. RMU was also more accurate (lower root mean square error) than existing estimators (coefficient alpha, coefficient H, split-half reliability). However, RMU's primary advantage is that it offers a general method for estimating reliability and its uncertainty across the broad range of models that Bayesian methods can fit.
+format:
+  html:
+    embed-resources: true
+    page-layout: full
+    toc: true
+    toc-depth: 6
+    toc-expand: true
+    code-overflow: wrap
+    include-in-header:
+      text: |
+        <style>
+        .model-box {
+          border: 1px solid #dee2e6;
+          border-radius: 0.375rem;
+          background-color: #f8f9fa;
+          padding: 1rem 1.25rem 1.15rem;
+          margin: 1.5rem 0;
+        }
+        .model-box > p:first-child {
+          margin-top: 0;
+        }
+        .model-box pre:last-child {
+          margin-bottom: 0;
+        }
+        .fig-note {
+          font-size: 0.85em;
+          color: #495057;
+          margin-top: 0.25rem;
+        }
+        .supp-table-title {
+          font-weight: bold;
+          font-size: 1.4em;
+          margin-top: 2rem;
+          margin-bottom: 0.1rem;
+        }
+        .supp-table-subtitle {
+          font-style: italic;
+          font-size: 1.1em;
+          margin-top: 0;
+        }
+        </style>
+  # Journal-style two-column PDF (Typst engine, no LaTeX needed) using the
+  # template in manuscript_typst/. Render with:
+  #   quarto render 8_bayes_reliability_manuscript.qmd --to typst
+  typst:
+    template-partials:
+      - manuscript_typst/typst-template.typ
+      - manuscript_typst/typst-show.typ
+    papersize: a4
+    mainfont: "TeX Gyre Termes"
+    fontsize: 9.5pt
+    fig-width: 6.3
+    citeproc: true
+    keep-typ: false
+  # APA 7 manuscript layout via the apaquarto extension in
+  # _extensions/wjschne/apaquarto. Render with:
+  #   quarto render 8_bayes_reliability_manuscript.qmd --to apaquarto-typst
+  apaquarto-typst:
+    papersize: a4
+    mainfont: "TeX Gyre Termes"
+    fig-width: 6.3
+    citeproc: true
+engine: knitr
+fig-cap-location: top
+bibliography: 8_bayes_reliability_manuscript.bib
+csl: _extensions/wjschne/apaquarto/apa.csl
+bibliography-title: "References"
+link-citations: true
+---
+
+```{r}
+#| label: setup
+#| include: false
+
+# Helpers used in the Supplement to embed the gt tables saved in results_tables/
+# (the same files the manuscript tables were produced from).
+#  - HTML output: the gt table is embedded as-is.
+#  - PDF (typst) output: the table is parsed back into a data frame and printed
+#    as a markdown table on landscape pages.
+is_html <- knitr::is_html_output()
+
+parse_gt_table <- function(path) {
+  doc  <- xml2::read_html(path)
+  tbl  <- xml2::xml_find_first(doc, "//table")
+  cell_text <- function(x) trimws(gsub("\\s+", " ", xml2::xml_text(x)))
+  body <- lapply(xml2::xml_find_all(tbl, ".//tbody/tr"),
+                 function(r) cell_text(xml2::xml_find_all(r, "./td|./th")))
+  body <- body[lengths(body) > 1]
+  ncol <- max(lengths(body))
+  hrows <- xml2::xml_find_all(tbl, ".//thead/tr")
+  hdr <- matrix("", length(hrows), ncol)
+  occ <- matrix(FALSE, length(hrows), ncol)
+  for (i in seq_along(hrows)) {
+    col <- 1
+    for (cell in xml2::xml_find_all(hrows[[i]], "./td|./th")) {
+      while (col <= ncol && occ[i, col]) col <- col + 1
+      cs <- as.integer(xml2::xml_attr(cell, "colspan")); if (is.na(cs)) cs <- 1
+      rs <- as.integer(xml2::xml_attr(cell, "rowspan")); if (is.na(rs)) rs <- 1
+      rows <- i:min(nrow(hdr), i + rs - 1); cols <- col:min(ncol, col + cs - 1)
+      occ[rows, cols] <- TRUE
+      hdr[i, cols] <- cell_text(cell)
+      col <- col + cs
+    }
+  }
+  col_names <- vapply(seq_len(ncol), function(cc) {
+    leaf <- hdr[nrow(hdr), cc]
+    if (nzchar(leaf)) return(leaf)
+    above <- hdr[, cc][nzchar(hdr[, cc])]
+    sub(" 95% CI", "", tail(above, 1))
+  }, character(1))
+  df <- as.data.frame(do.call(rbind, lapply(body, function(r) { length(r) <- ncol; r })),
+                      stringsAsFactors = FALSE)
+  names(df) <- col_names
+  df[is.na(df)] <- ""
+  list(table = df, note = cell_text(xml2::xml_find_first(tbl, ".//tfoot")))
+}
+
+include_gt_table <- function(path) {
+  if (is_html) {
+    doc  <- xml2::read_html(path)
+    node <- xml2::xml_find_first(doc, "//body/div")
+    cat("```{=html}\n", as.character(node), "\n```\n", sep = "")
+  } else {
+    parsed <- parse_gt_table(path)
+    cat(knitr::kable(parsed$table, format = "pipe", align = "r"), sep = "\n")
+    cat("\n\n", "*Note.* ", parsed$note, "\n\n", sep = "")
+  }
+}
+```
+
+::: {.content-visible when-format="html"}
+::: {.fig-note}
+\*Joint Senior Co-Authors. Preprint available at PsyArXiv: <https://osf.io/preprints/psyarxiv/h54k8>
+:::
+:::
+
+# Introduction
+
+Nearly all scientific measurements are contaminated by error. Measurement error has several negative consequences for statistical inference: it can attenuate effect sizes, reduce statistical power, and lead to residual confounding [@kahneman1965; @parsons2019; @sutcliffe1980; @westfall2016]. Reliability is an indicator describing overall measurement consistency (see [*Reliability Primer*](#sec-reliability-primer)). Given the threat to study validity posed by unreliable measurement, it is important that researchers routinely evaluate and report reliability [@parsons2019].
+
+Test-retest reliability can be estimated by measuring a sample twice and computing the correlation between scores. However, retest data may be too time-consuming or expensive to collect, particularly for long assessments, and is also susceptible to practice effects [@bird2003]. Without retest data, reliability can be estimated using individual measurements that compose a test, such as responses from questionnaire items or tests. Reliability estimation methods can be roughly divided into modelling [e.g., omega or H\; @cho2016] and resampling methods [e.g., split-half or bootstrapping\; @parsons2021; @pronk2022]. The former involves fitting a generative model to the data (e.g., a linear factor model) and deriving reliability from the model (e.g., using the factor weights -- see [Coefficient H](#sec-coefficient-h) below). However, most model-based methods are limited to estimating the reliability of a (possibly weighted) sum score from a fixed set of items, and implicitly or explicitly assume a linear factor causal structure [@cho2016]. While reliability reporting for questionnaire scales is relatively commonplace [e.g., @barry2014], it can be less straightforward in other contexts.
+
+Many psychological assessments involve more complex experimental procedures and scoring systems, and in turn, more complex parameters and properties for which reliability can be estimated. Psychological scientists are increasingly adopting more flexible modelling approaches to measure psychological traits [@ahn2017; @astle2024; @haines2023; @huys2021; @oberauer2017]. Despite the growing adoption of these methods, tools for assessing measurement reliability have not kept pace. When evaluated, measures derived from computational models often demonstrate poor reliability. Some commonly used tasks, such as the emotional dot-probe, yield reliability estimates near zero [@karvelis2023; @mkrtchian2023; @schaaf2023].
+
+In this paper, we outline and test a new method for estimating reliability, called relative measurement uncertainty (RMU), that can be applied across a broad range of measurement models, from mean scores to computational models. Many well-known methods are tied to specific scoring procedures or models. For example, coefficient alpha and omega estimate the reliability of sum scores of a fixed set of items. As a result, an applied researcher who wishes to use a parameter from a computational model (e.g., a learning rate) as a measure of individual differences currently has no established way to estimate its reliability without collecting retest data or using resampling methods. RMU offers three advantages. First, it provides a single procedure for estimating reliability for any measurement model fitted using Bayesian methods, including those for which no reliability estimator currently exists. Second, it yields a posterior distribution for reliability, facilitating the communication of uncertainty. Third, it can require less computation and coding time than resampling methods (e.g., split-half reliability).
+
+The structure of this paper is as follows. In the remainder of the introduction, we briefly outline existing methods of reliability assessment, before introducing RMU. In the sub-section [*Theoretical Properties of RMU*](#sec-theoretical-properties), we show analytically that, in the limiting case of an infinite number of subjects, the RMU point estimate equals empirical reliability and, for a simple mean score example, classical test theory reliability. In the [Applied Examples](#sec-applied-examples) section, we illustrate how RMU is applied and interpreted, first for mean scores using simulated data and then for a computational model fitted to real data. We then report three simulation studies evaluating the performance of RMU across linear factor, signal detection theory and reinforcement learning models, and comparing it to existing methods. We provide reproducible code for estimating RMU.
+
+## Reliability primer {#sec-reliability-primer}
+
+Reliability describes the squared correlation between expected and observed measurements across a set of subjects. Reliability theory assumes that a subject's potentially observed measurements follow a probability distribution with a fixed mean (called the true score in classical test theory) and variance [i.e., "parallel measurements"\; @lord1968]. For example, consider measuring the length of a mouse with a ruler; we will get slightly different measurements each time. A mouse's true score is their expected length measurement. Measurement error variance indicates how consistently we can measure a given mouse. Shorter mice will have smaller true scores, and feistier, difficult-to-handle mice will have greater measurement error variance.
+
+Imagine we randomly sample a population of mice and measure their length once; these are called the observed scores or measurements. Reliability can be defined in three ways, which are equivalent assuming each subject's true scores and measurement variances are fixed [@lord1968; @revelle2018]:
+
+1.  Squared correlation between the observed and true scores ($\rho_{o,t}^{2}$)
+
+2.  Correlation between two separate sets of observed scores ($\rho_{o_{1}o_{2}}$)
+
+3.  True score variance divided by observed score variance ($\frac{\sigma_{t}^{2}}{\sigma_{o}^{2}}$)
+
+Several important properties of reliability deserve emphasis. First, the above statements do not assume a particular distribution (such as normal) and apply when measurement variance differs across subjects. Second, reliability estimates are population and context specific [@vacha-haase1998]. For example, a reading assessment can have higher reliability when applied to a wide age range (e.g., all elementary school students) rather than to a single year group, because the true score variance will be much larger in the former case. Similarly, the same assessment in the same population may be less reliable under conditions of higher noise or fatigue. Finally, in the above example, we considered a simple measurement process, but the same principles apply when our measurements are derived from several data points (e.g., reliability of BMI derived from height and weight, or estimates of latent ability derived from a statistical model).
+
+As previously noted, many popular statistical procedures for estimating reliability have limited application. Cronbach's alpha estimates the reliability of a sum score of a fixed set of variables [@cronbach2004]. Alpha cannot be directly applied when we are interested in the reliability of parameters other than sum scores, or when different items or variables are administered to different subjects. Furthermore, alpha is only a consistent estimator of reliability under a specific set of assumptions [c.f., @mcneish2018]. Other reliability estimators such as coefficient H or omega address some limitations of alpha, but they are estimated from item loadings from a linear factor model (see [Simulation Study 1](#sec-study1) section) -- making them inapplicable to models that do not share this parametric structure. In the next section, we will review reliability estimation methods that can be applied more generally.
+
+## Reliability estimation for item response theory models {#sec-irt-reliability}
+
+We consider reliability estimation for a general class of measurement models that predict a vector of measurements or responses $\left( y_{1},\ y_{2},y_{3},\ldots \right)$ through modelling K parameters $\left( \Psi_{1i},\Psi_{2i},\ldots,\ \Psi_{Ki} \right)$ of a response distribution *D* [@burkner2021]:
+
+$$
+y_{i}\ \sim\ D(\Psi_{1i},\Psi_{2i},\ldots,\ \Psi_{Ki})
+$$ {#eq-irt-general}
+
+This definition assumes multiple measurements from each subject are stored on different rows of the response vector $y_{i}$. Model parameters $(\Psi_{1i},\Psi_{2i},\ldots,\ \Psi_{Ki})$ may represent subject-level parameters (e.g., ability) or other item or covariate parameters (e.g., item difficulty, time of day).
+
+Consider the classic Rasch model, used to model tasks or questionnaires with binary (e.g., correct/incorrect) outcomes, outlined in ([-@eq-rasch]) below [@standevelopmentteam2024; @vanderlinden1997]. The Rasch model assumes each measurement follows a Bernoulli distribution (*D*), which has a single distributional parameter for the probability of success ($\Psi_{1i} =$ $p_{i}$). Probability of success depends on the ability of person *p* ($\theta_{p}$) and difficulty of item *j* ($\xi_{j}$).
+
+$$
+\begin{aligned}
+y_{i}\ &\sim\ \text{Bernoulli}\left( p_{i} \right) \\
+p_{i} &= \frac{\exp\left( \theta_{p}\  + \ \xi_{j} \right)}{1\  + \ \exp\left( \theta_{p} + \xi_{j} \right)} \\
+\theta_{p},\xi_{j}\ &\sim\ \text{Normal}(0,1)
+\end{aligned}
+$$ {#eq-rasch}
+
+While @burkner2021 refers to models described in ([-@eq-irt-general]) as item response theory models, this encompasses a wide range of models not typically considered in the item response theory literature [@reise2015; @vanderlinden1997]; such as generative- [@haines2023], computational- [@ahn2017; @huys2021] or Bayesian (hierarchical) measurement- [@astle2024; @oberauer2017] models. Whereas item response theory models typically focus on estimating performance from questionnaires and tests, *computational* models aim to model the processes that generate the measurements [@vandermaas2011]. For example, computational models have subject-level parameters representing specific psychological processes, such as loss aversion, learning rate, or discriminability [@ahn2017]. Despite these conceptual differences, computational and item response theory models can be estimated using the same statistical methods.
+
+The *empirical reliability* method [@dutoit2003] is a general, though less widely known, approach for estimating reliability for item response theory models. Empirical reliability uses model estimates of each subject's parameter estimate and sampling variance. For example, for the Rasch model outlined in ([-@eq-rasch]), empirical reliability is calculated using model estimates of each subject's latent ability $\widehat{\boldsymbol{\theta}} = \left\{ {\widehat{\theta}}_{1},{\widehat{\theta}}_{2},\ldots,{\widehat{\theta}}_{\mathrm{N}} \right\}$ and associated error variances $\widehat{\mathbf{V}} = \left\{ {\widehat{V}}_{1},{\widehat{V}}_{2},\ldots,{\widehat{V}}_{\mathrm{N}} \right\}$. Bayesian or maximum likelihood estimates of $\widehat{\boldsymbol{\theta}}$ and $\widehat{\mathbf{V}}$ can be used [@brown2018; @demars2018; @dutoit2003]. The formula for empirical reliability outlined below is essentially the same as the reliability equation [i.e., $\frac{\sigma_{\text{truescores}}^{2}}{\left( \sigma_{\text{truescores}}^{2} + \sigma_{\text{error}}^{2} \right)\ }$\; @revelle2018], albeit using sample estimates and error variances for each subject *p*:
+
+$$
+\text{Empirical Reliability} = \frac{\widehat{\text{Var}}\left( \widehat{\boldsymbol{\theta}} \right)}{\widehat{\text{Var}}\left( \widehat{\boldsymbol{\theta}} \right) + \sum_{1}^{\mathrm{N}}{\frac{{\widehat{V}}_{p}}{\mathrm{N}}\ }}
+$$ {#eq-empirical-reliability}
+
+Although empirical reliability is included in a range of software packages for item response theory modelling [e.g., @chalmers2012; @dutoit2003; @li2022], to our knowledge, it has not been widely discussed in the methodological literature [c.f., @brown2018; @demars2018], or applied in the computational modelling literature. One major limitation of empirical reliability is that, to our knowledge, there are no existing methods for estimating uncertainty in empirical reliability estimates. This is a particular limitation in small studies, where highly uncertain reliability estimates may be misleading.
+
+A similar but more widely known approach for estimating reliability in the item response theory literature uses the test information function [@demars2018]. However, this approach also lacks a method for estimating uncertainty in the resulting reliability estimate [@milanzi2015]. Furthermore, test information functions are model-specific and are difficult, if not impossible, to derive for more complex models [@brown2014, p. 314], limiting their application to simple item response theory models. In contrast, the empirical reliability method and the method we propose in the next section can be applied across a wide range of complex measurement models.
+
+Resampling methods can also be used to estimate reliability without retest data. For instance, consider a vocabulary test with 20 items, and each item is scored pass or fail. Split-half reliability can be assessed by first dividing the items in two sets, such as odd- and even-numbered items. Next, one estimates each participant's latent ability from Rasch models separately for each 10-item dataset and then calculates the correlation between ability estimates. Because this correlation only gives us reliability of the 10-item version of this questionnaire, the Spearman-Brown correction is applied to estimate reliability of the 20-item questionnaire [@parsons2019; @revelle2018]. Alternatively, many split-half correlations can be evaluated by randomly permuting items to each split dataset, reducing the Monte Carlo error associated with the random assignment of items [@parsons2021]. Alternative methods involve using bootstrap resampling to create two 20-item resampled datasets for each participant and then calculating the correlation between latent ability scores from these sets [@pronk2022].
+
+An advantage of resampling methods is that they are less reliant on modelling assumptions that underpin the calculation of error variances ($\widehat{\mathbf{V}}$) used by empirical reliability. However, split-half methods still rely on the assumptions of the Spearman-Brown correction [@pronk2022]. The primary limitation of resampling methods is that they are not always easy to apply. If data from individual trials are not interchangeable -- for example, because one's model uses data from the previous trial to model the following trial -- then some resampling methods (e.g., bootstrapping) cannot be used, though in this case one could potentially split responses into first and second halves [e.g., @yamamori2023]. Second, resampling approaches must carefully account for potential confounding effects such as time and task design [@pronk2022]. Third, permutation or bootstrap resampling methods cannot be easily applied for computationally demanding statistical models -- because these methods involve fitting each model many thousands of times [@parsons2019; @pronk2022] -- which vastly multiplies the computational resources required.
+
+## Relative Measurement Uncertainty (RMU) {#sec-rmu}
+
+Below, we introduce Relative Measurement Uncertainty (RMU), a Bayesian method for estimating a full posterior distribution for reliability which can be flexibly applied across a range of item response theory and computational models. RMU yields similar point estimates to empirical reliability (see [Theoretical Properties of RMU](#sec-theoretical-properties)), however, it is specific to Bayesian models, and yields a full posterior for RMU which can be used to communicate uncertainty in the reliability estimate.
+
+To calculate RMU one first requires a fitted Bayesian measurement model that includes subject-level parameters representing the construct of interest (e.g., ability, learning rate, discrimination). Bayesian estimation yields posterior distributions for each subject -- describing how certain we are about subject's parameter estimate. Example posterior distributions are shown in [@fig-rmu-example]A below. Beyond simple models, the posterior distribution cannot be derived analytically. Instead, numerical methods like Markov Chain Monte Carlo (MCMC) estimate it [@gelman2021], yielding a fixed set of posterior draws for each subject.
+
+Like empirical reliability, RMU uses each subject's posterior distribution. Our method involves selecting two random draws from each subject's posterior and calculating the correlation between each pair of draws across subjects, as demonstrated in [@fig-rmu-example]B. Repeating this process many times yields a vector of correlations representing our uncertainty in the reliability estimate (see below for details). One can conceptually consider this process akin to simulating test-retest reliability by treating pairs of draws from each subject's posterior as "test-retest" observations. RMU is impacted by the amount of overlap between subjects' posterior distributions -- reliability increases as posteriors become narrower (more precise) and more spread out (greater variability).
+
+Suppose we obtain K posterior draws from N subjects, RMU can be computed as follows:
+
+1.  Prepare an N by K matrix where each row contains K draws of the posterior for a given subject
+
+2.  Randomly sort the columns of the matrix and split them into two matrices **M** and **W,** of size N by K/2 respectively
+
+3.  For $t\  \in \ \left\{ 1,\ 2,...,\ \frac{\mathrm{K}}{2} \right\},$ compute the Pearson correlation between column *t* in matrix **M** and column *t* of matrix **W**, where $r_{t} = \text{cor}\left( \mathbf{m}_{\mathbf{t}},\mathbf{w}_{\mathbf{t}} \right)$. We refer to these as the posterior draw correlations.
+
+4.  The K/2 posterior draw correlations, $r_{1},r_{2},\ldots,\ r_{\frac{\mathrm{K}}{2}},$ are treated as draws from the RMU posterior. We compute an RMU point estimate from their mean, and uncertainty intervals can be computed from their distribution.
+
+To facilitate the applied use of RMU, we created an R function rmu() in the R package gbtoolbox which can be found on GitHub <https://github.com/giac01/gbtoolbox>. To estimate RMU using this function, users can either pass matrices of posterior draws or fitted model objects from R packages *hBayesDM* or *brms*. Online vignettes, including code examples showing how to apply this function can be found in the accompanying GitHub repository for this paper (<https://github.com/giac01/8_bayes_reliability>). This repository also includes simulation code.
+
+### Theoretical Properties of RMU {#sec-theoretical-properties}
+
+In the [supplement](#sec-supplement), we derive two theoretical properties of RMU, both in the limiting case of an infinite number of subjects. First, as the number of subjects increases, the RMU point estimate converges to empirical reliability computed from the same posterior distributions; at finite sample sizes, small differences are expected. Because empirical reliability is a ratio of variances, this also implies that the RMU point estimate cannot be negative in the limit, even though in finite samples individual draw-wise correlations (and hence the lower HDCI limit) can be negative. Second, for a simple multilevel model with known parameters and a closed-form posterior, RMU equals the classical test theory reliability of the mean score. In the final section, we use simulation to evaluate the performance of RMU in finite samples and with more complex models.
+
+# Applied Examples {#sec-applied-examples}
+
+In this section, we will illustrate how RMU can be applied to estimate reliability in two different contexts, first, a mean score example using simulated data, and second, a reinforcement learning example using real data. The first example illustrates how RMU and coefficient alpha accurately estimate reliability when utilising the same (well-specified) measurement model. The second example illustrates the application of RMU for a computational model, which currently lacks established methods for model-based reliability estimation.
+
+In the accompanying GitHub repository, detailed vignettes with R code and result output can be found for the [mean scores](https://www.bignardi.co.uk/8_bayes_reliability/tutorial_rmu_sum_score_reliability.html) and [reinforcement learning](https://www.bignardi.co.uk/8_bayes_reliability/tutorial_calculating_rmu_bandit.html) examples, as well as an additional [Go/No-Go example](https://www.bignardi.co.uk/8_bayes_reliability/tutorial_calculating_rmu_gonogo.html) not presented here. Here, we focus on how to apply and interpret RMU and refer readers to the linked vignettes for more detailed code and results.
+
+## Example 1: Measuring mouse lengths & mean scores {#sec-example-1}
+
+Imagine we measure the length of 5000 mice five times each. Every time we measure a mouse, we will get a slightly different measurement (have you tried holding a mouse with one hand and holding a ruler in the other?). To improve the accuracy of our measurements, for each mouse we will take the mean length across the five measurements. This is exactly what the arithmetic mean was initially used for: 16^th^ and 17^th^ century astronomers took the mean of multiple measurements to reduce measurement error [@plackett1958].
+
+To simulate this mouse measurement dataset, we generated true lengths for each mouse using a normal distribution random number generator with a mean of 10cm and variance of 3cm (i.e., *true score variance*; $\sigma_{\theta}^{2} = 3$). Next, for each mouse, we simulate 5 measurements from a normal distribution. The mean of the random number generator is set to each mouse's true score and the variance set to 2cm (i.e., measurement error variance; $\sigma_{\varepsilon}^{2} = 2$), generating five "measurements" for each mouse. We also simulated 5 additional "retest" measurements for each mouse to evaluate test-retest reliability.
+
+Because we know the true score and measurement error variances, we can analytically compute the reliability of the resulting mean scores using the following formula: $\frac{\sigma_{\theta}^{2}}{\left( \sigma_{\theta}^{2} + \frac{\sigma_{\varepsilon}^{2}}{5} \right)} = \frac{3}{(3 + 2/5)} = .88$ [@lord1968, p. 86]. We can confirm numerically that the squared correlation between simulated mean and true scores is .89 -- it is not exactly .88 due to sampling error. If we format the simulated data so each mouse has their own row and we have five columns for each measurement, we can compute coefficient alpha as .88 using the covariances between measurements.
+
+To estimate RMU, we first fit a Bayesian measurement model. We fitted a multilevel model with a fixed intercept (the average length across all mice), a random intercept for each mouse (that mouse's deviation from the average) and a residual error term (the measurement error variance). We used the *brms* R package to fit the model using Hamiltonian Monte Carlo sampling [@burkner2017]. We ran four chains (independent runs of the sampler) of 1,000 posterior draws each, so after pooling chains the posterior for the random intercepts is a matrix with 5,000 mouse rows and 4,000 posterior draw columns. RMU is then computed by correlating random pairs of these columns, yielding 2,000 posterior draw correlations.
+
+Code Snippet 1 shows the code needed to fit the brms model and pass the fitted object to the rmu() function, which extracts the random intercept posterior draws and computes RMU. We use the random intercepts because reliability concerns how mice differ from one another; adding the fixed intercept (a constant shared by all mice) would give each mouse's absolute length but would not change the correlations between draws because we add the same constant to all values. We used brms's default weakly informative priors, which have negligible influence on the subject-level posteriors with 5,000 mice. Our dataset (df) is in a *long* format: each row is a single measurement, with a measurement variable (the value) and a mouse variable (subject ID), and thus the same mouse ID appears on five rows.
+
+**Code Snippet 1.** R code for *brms* multilevel model and RMU estimation
+
+```{r}
+#| eval: false
+#| echo: true
+
+brms_model = brm(
+  measurement ~ 1 + (1 | mouse),
+  data    = df,
+  chains = 4
+)
+library(gbtoolbox)
+rmu(brms_model)
+```
+
+The posterior mean of RMU (the average of the 2,000 posterior draw correlations) is .89, with a 95% highest density continuous interval (HDCI; the narrowest interval containing 95% of the draws) of .88--.89. In this example, each mouse's estimated length derived from the multilevel model random intercepts was almost perfectly correlated with its mean score (r = 1.00), and thus should have the same reliability as mean scores described above. Alternatively, reliability can be estimated directly from the model's variance parameters: substituting posterior means of the random intercept variance (3.12) and residual error variance (2.01) into the equation above gives $\frac{3.12}{(3.12 + 2.01/5)} = .89$. The previous formula can also be applied to each posterior draw of the random intercept and error variances to construct a posterior for reliability, which may yield a slightly different point estimate.
+
+In this example, coefficient alpha and RMU both give us accurate estimates of classical test theory reliability for mean scores. The primary benefit of RMU, however, is that it can be applied more broadly and we can flexibly adjust our model to handle a wider range of modelling scenarios. This can be illustrated by making a few minor changes to the simulation in the next section.
+
+### Fussy mice and short rulers
+
+Suppose we now turn to a second breed of mouse: longer (13 cm on average), with the same true score variance ($\sigma_{\theta}^{2} = 3$) and measurement error variance ($\sigma_{\varepsilon}^{2} = 2$). However, these mice are considerably less patient. Each mouse tolerates somewhere between two and five measurements before wriggling free, so the number of measurements per mouse now varies. To make matters worse, the lab's ruler is only 15 cm long. Lengths beyond 15 cm are recorded as "\>15 cm", meaning they are right-censored. We repeated the simulation with all other parameters unchanged; 19% of measurements were right-censored.
+
+This scenario illustrates the benefit of a flexible approach to modelling and estimating reliability. One could compute alpha from pairwise-complete covariances between the five measurement occasions, but the result would describe the reliability of a five-measurement mean, overstating reliability for mice measured fewer times, and it would treat '\>15 cm' as if it were exactly 15 cm, ignoring censoring. RMU, by contrast, requires no workarounds: the multilevel model naturally accommodates varying numbers of measurements per mouse, and can be adapted to account for censoring.
+
+The censored multilevel model is shown in Code Snippet 2. We first created a variable flagging which measurements are right-censored and then passed it to *brms* via the cens() term. The model then treats each flagged measurement as "at least 15 cm" rather than exactly 15 cm when estimating that mouse's length.
+
+**Code Snippet 2.** R code for *brms* censored multilevel model and RMU estimation
+
+```{r}
+#| eval: false
+#| echo: true
+
+df$censored = ifelse(df$measurement == max_ruler_length, "right", "none")
+brms_model_censored = brm(
+  measurement | cens(censored) ~ 1 + (1 | mouse),
+  data    = df,
+  chains = 4
+)
+rmu(brms_model_censored)
+```
+
+To obtain a benchmark value, we computed the correlation between the posterior means of each mouse's random intercept from the test and retest simulations, which was .83. This is lower than the previous simulation due to the lower number of measurements per subject and censoring. RMU accurately recovered this estimate (RMU = .82, 95% HDCI \[.81, .83\]).
+
+## Example 2: Reinforcement Learning {#sec-example-2}
+
+While there are well-known and straightforward methods for estimating reliability for mean scores, methods for computational model parameters are not well established. In Example 2, we will illustrate how RMU can be applied to a reinforcement learning model fitted to fluctuating bandit data collected by @pike2026. We will compare reliability estimates from RMU, empirical reliability, split-half and test-retest methods to illustrate similarities and differences between these quantities in practice.
+
+### Task, Data, and Model
+
+In the fluctuating bandit task, on each of 200 trials, participants chose one of four images. After each choice, they could receive a reward (green tick), a punishment (red cross), both, or neither. Reward and punishment probabilities fluctuate throughout the task, so participants must continually update their reward expectations. In total, 547 individuals completed the task at time 1, and 115 were retested two weeks later. Participants were recruited and tested online.
+
+We fitted a four-parameter hierarchical Bayesian reinforcement learning model using the bandit4arm_4par function from the hBayesDM R package [@ahn2017; @seymour2012]. Models were fitted using Hamiltonian Monte Carlo sampling via a cmdstanr backend [4 chains, 3,000 warm-up iterations, which are discarded, and 4,000--7,000 sampling iterations per chain\; @gabry2023].
+
+The model assumes that participant's choices are guided by separate reward and punishment expectations for each option, updated after every trial. Each participant has four parameters. *Reward sensitivity* and *punishment sensitivity* scale how strongly rewards and punishments are valued [@aylward2019; @krypotos2022]. *Reward learning rate* and *punishment learning rate* govern how quickly expectations are updated after each outcome. Expectations for unchosen options decay toward zero, so older information about options that have not been sampled recently is gradually discounted. The full model specification and Stan code are given in the [GitHub Repository](https://www.bignardi.co.uk/8_bayes_reliability/applied_example_pike/02_02_pike_2026_bandit.html#model-description).
+
+### Estimating reliability
+
+To estimate RMU, we fitted the model to the complete time 1 dataset (N = 547). Empirical reliability was computed from the same complete time 1 fit as RMU. To estimate test-retest reliability, we fitted the model separately to the time 1 and time 2 data from the retest subsample (N = 115) and correlated the posterior mean estimates between time points. To estimate split-half reliability, we divided the complete time 1 data into first- and second-half datasets of 100 trials each, fitted the model to each half, and computed the Spearman-Brown corrected correlation between the resulting posterior means.
+
+Fitting the Bayesian reinforcement learning model to the complete time 1 dataset yields posterior distributions for each participant's two learning rate and two sensitivity parameters. These posteriors are illustrated in [@fig-rmu-example]A; each curve represents our uncertainty about a participant's estimate. [@fig-rmu-example]B illustrates the RMU posterior draws: each row shows the correlation between two random sets of posterior draws, which is repeated many times to build up a posterior distribution for RMU.
+
+```{r}
+#| label: fig-rmu-example
+#| fig-cap: "Estimating RMU for the reinforcement learning model. (A) Posterior densities for each subject. (B) Correlations between random pairs of posterior draws. (C) RMU compared with test-retest and split-half reliability."
+#| fig-width: 7
+#| fig-height: 13.5
+#| dpi: 200
+#| out-width: !expr if (knitr::is_html_output()) "100%" else "60%"
+#| fig-align: center
+#| echo: false
+#| warning: false
+
+# Panels A-C are stacked from the three plots produced by
+# applied_example_pike/02_02_pike_2026_bandit.qmd
+panels <- lapply(c(
+  "applied_example_pike/02_pike_posteriors.png",
+  "applied_example_pike/02_pike_draw_pair_correlations.png",
+  "applied_example_pike/02_pike_reliability_comparson_no_t2ort1.png"
+), png::readPNG)
+
+aspect <- sapply(panels, function(p) dim(p)[1] / dim(p)[2])
+grid::grid.newpage()
+grid::pushViewport(grid::viewport(
+  layout = grid::grid.layout(nrow = length(panels), ncol = 1,
+                             heights = grid::unit(aspect, "null"))
+))
+for (i in seq_along(panels)) {
+  grid::pushViewport(grid::viewport(layout.pos.row = i, layout.pos.col = 1))
+  grid::grid.raster(panels[[i]], width = grid::unit(1, "npc"), height = grid::unit(1, "npc"))
+  grid::popViewport()
+}
+```
+
+### Comparison of reliability estimates
+
+Reliability estimates from each method are presented in [@fig-rmu-example]C. Empirical reliability estimates are not shown as these were within .005 of RMU, illustrating that these two approaches yield very close point estimates when estimated on the same posterior draws, with small differences expected at finite sample sizes (see [Theoretical Properties of RMU](#sec-theoretical-properties)). Empirical reliability, however, provides no uncertainty interval.
+
+RMU exceeded test-retest reliability for all four parameters, by between .13 (reward sensitivity) and .40 (punishment sensitivity and reward learning rate). This highlights that these methods answer slightly different questions. RMU (and split-half) reliability aim to quantify reliability within a single session, whereas test-retest reliability also measures temporal stability over two weeks. Changes in true scores, such as practice effects or strategy alterations on retest, will lower test-retest reliability [@revelle2018]. That RMU and split-half estimates were more similar and both higher than test-retest reliability supports this explanation. Differences between test-retest and RMU estimates were not driven by selection bias: we found similar effects when estimating RMU and split-half reliability on the smaller retest subsample (see the [analysis notebook](https://www.bignardi.co.uk/8_bayes_reliability/applied_example_pike/02_02_pike_2026_bandit.html#retest-sample-n-115) in the GitHub repository). In summary, RMU is not equivalent to test-retest reliability: a parameter can be precisely estimated within a session but vary substantially between sessions.
+
+Agreement between RMU and split-half methods was mixed. For punishment learning rate and reward sensitivity, uncertainty intervals overlapped. For punishment sensitivity and reward learning rate, RMU estimates were .19 and .16 higher, respectively, and the intervals did not overlap. Some discrepancy is expected. RMU assumes the computational model is correctly specified, and split-half assumes that the measurements are parallel (i.e., same true score and measurement error variance in each split-half estimate). A limitation of split-half reliability is that the model for the second-half dataset does not account for learning that occurred during the first half of the task. This is less problematic for bandit tasks with separate blocks with different stimuli [e.g., @yamamori2023], unlike the task used here. Another limitation of split-half reliability is that the resulting point estimate depends on how the data are divided --- a source of variability that likely contributed to its lower accuracy and precision relative to RMU in [Simulation Study 2](#sec-study2).
+
+This comparison also highlights a practical disadvantage of test-retest reliability. Retest designs require inviting participants back for a second session, which inevitably leads to attrition. Because test-retest reliability can only be computed for participants with data at both time points, the available sample is often much smaller. Here, only 115 of the 547 participants contributed to the test-retest estimates. RMU and split-half reliability, by contrast, use the complete time 1 sample, so they are more precisely estimated: the 95% uncertainty intervals for test-retest reliability were around two to five times wider than those for RMU. Although this retest sample was relatively large, retest studies of computational tasks often include around 50 participants, such that confidence intervals can span poor to excellent reliability, limiting their usefulness [@karvelis2023; @mkrtchian2023]. Most importantly, the benefit of RMU and split-half methods is that they do not require retest data at all.
+
+### Additional considerations for reporting and applying RMU
+
+RMU estimates can be quite uncertain, particularly in small samples, and this uncertainty should be reported. The simplest approach is an uncertainty (credible) interval: our rmu() function returns a highest density continuous interval (HDCI) at a user-specified level (95% by default). This function also outputs the RMU posterior draws, which allow uncertainty to be communicated in additional ways. One option is to report the posterior probability that reliability falls within conventional, if somewhat arbitrary, thresholds [e.g., @kline2000]. For example, for punishment learning rate, the posterior probability that reliability was poor (\< .60) was 34%, and the probability that it was acceptable (.60--.80) was 66% (i.e., 34% and 66% of the RMU posterior draws fell in these ranges). No RMU posterior draws exceeded .80, so there was effectively no support for good reliability. This information can be presented in a [table](https://www.bignardi.co.uk/8_bayes_reliability/applied_example_pike/02_02_pike_2026_bandit.html#table-posterior-probability-rmu-falls-in-each-band) for multiple parameters. Another option is to plot the full posterior density or histogram for each parameter, showing the most plausible values in a continuous manner (an example is provided [here](https://www.bignardi.co.uk/8_bayes_reliability/applied_example_pike/02_02_pike_2026_bandit.html#plot-posterior-density-of-rmu-shaded-by-band)).
+
+Because RMU is computed from the posterior draws themselves, it inherits any problems with posterior sampling, and RMU should only be interpreted once standard diagnostics are satisfactory. Before computing RMU, researchers should check that chains have converged (e.g., R-hat \< 1.01), that effective sample sizes are adequate, and that there are no warnings about divergent transitions [@gelman2021]. When such problems arise, the usual remedies apply: increasing the number of warm-up iterations or the sampler's target acceptance rate (adapt_delta), reparameterising the model (e.g., using a non-centred parameterisation for subject-level parameters), or specifying more informative priors [@gelman2026]. Persistent problems may indicate that the model is poorly identified for the available data, and we would then discourage reporting of reliability coefficients derived from the model. For additional guidance on Bayesian workflows for model building, fitting and selection, we refer readers to the following resources [@gelman2026; @hess2025; @mcelreath2020; @schad2021].
+
+If model parameters will be transformed for downstream analysis (e.g., log-transforming learning rates), reliability should be estimated for the transformed parameters. For RMU, this means transforming the matrix of posterior draws before computing RMU (see [this vignette](https://www.bignardi.co.uk/8_bayes_reliability/applied_example_pike/02_02_pike_2026_bandit.html#does-rescaling-parameters-change-reliability-estimates) for an example). RMU does not require normally distributed posteriors, but transformations may be justified on other grounds. In some cases, researchers may fit multiple models and select the "best" based on some criterion (e.g., PSIS-LOO, BIC, WAIC). Where this is done, one can report RMU for multiple models as a sensitivity analysis.
+
+# Simulation Studies {#sec-simulation-studies}
+
+## Study Aims
+
+We conducted three simulation studies to investigate the performance of RMU across different generative models commonly used in behavioural science: the linear factor model (Study 1), the signal detection theory model (Study 2) and the reinforcement learning model (Study 3). We characterize the performance of RMU on several metrics, including bias, coverage and overall accuracy. In studies 1 & 2, we additionally compare the performance of RMU to alternative reliability estimation approaches. We evaluate all methods across different simulation sample sizes, different numbers of items or trials, and different reliability levels (including zero reliability).
+
+Our primary objective is to provide initial evidence of RMU's performance under ideal situations, where the generative models are correctly specified and assumptions met by the generated data. This initial study is not designed to comprehensively test the robustness of RMU to unmodelled data features, such as non-normality, censoring or outliers, which could be investigated in future work [@heinze2024].
+
+In the first simulation study, we examined the linear factor model because there is a vast literature on reliability estimation for these models. This allows us to compare the performance of RMU to existing methods for these models, including alpha and H. We then evaluated RMU's performance for two alternative generative models without established model-based methods for estimating reliability, as this is where RMU has the potential to make the greatest contribution.
+
+## General Methods {#sec-general-methods}
+
+All analyses in this section are fully reproducible via the accompanying GitHub repository (<https://github.com/giac01/8_bayes_reliability>), which includes Docker and Singularity containers for running the scripts in a consistent computational environment.
+
+### Estimand
+
+The estimand is the target reliability value for a given simulation condition [@morris2019; @siepe2024]. To our knowledge, true classical test theory reliability cannot be calculated analytically from the simulation parameters for studies 1--3. We therefore estimated it by simulation. For each simulation iteration, we generated two datasets from the same set of simulated subjects, fitted the Bayesian model to each dataset independently, and computed the correlation between the resulting posterior mean estimates. Because each subject's true parameter values are identical across the two datasets, the datasets constitute parallel measurements, and this correlation corresponds to the second definition of reliability given in the [Reliability Primer](#sec-reliability-primer) (the correlation between two sets of observed scores). The estimand for each condition was then the mean of these test-retest correlations across all iterations in that condition. Study 1 employs an additional estimand for comparing different reliability estimators, explained in that section.
+
+In the conditions where population reliability is zero (all item loadings equal to zero in Study 1; sensitivity SD = 0 in Study 2), the simulated estimand fell within ±.006 of zero. Because confidence intervals for coefficient alpha and coefficient H are bounded below at zero, an estimand of exactly zero could never be covered, making coverage uninformative for these estimators. We therefore set the estimand to .001 in these conditions, and applied the same adjustment to the maximal reliability estimand used in Study 1.
+
+### Performance Measures
+
+Performance of the point estimates was summarised using root mean squared error (RMSE), bias (the mean difference between point estimates and the estimand) and empirical standard error (standard deviation of point estimates).
+
+Performance of 95% HDCIs or confidence intervals were summarised using coverage, the percentage of occasions that the intervals contained the estimand (true reliability value). A well-calibrated 95% HDCI should contain the true population parameter in 95% of the simulations [@rubin1984]. We also report the mean HDCI length in the [Supplement](#sec-supplement) for each simulation condition.
+
+### Analysis
+
+Simulation and analysis code was written in R and Stan. All models were fitted using the Bayesian probabilistic programming language Stan [@standevelopmentteam2024]. To calculate RMU, we used the procedure outlined above, point estimates for RMU were computed using posterior means. All RMU uncertainty intervals were calculated using the highest density continuous interval, using the hdci function from the ggdist R package [@kay2024].
+
+Because each pair of datasets was generated from the same simulated subjects, estimates from the two fits are not independent, so standard errors for all performance measures were calculated using cluster-robust (CR2) variance estimates clustered on simulation replicate [@pustejovsky2025].
+
+Simulations were run using high performance computing clusters [@kingscollegelondone-researchteam2022]. The number of simulations in each study varies due to computation time and available resources and is described in the respective study sections below and supplementary tables.
+
+Across all three studies, Bayesian models were fitted using *Stan's* No-U-Turn sampler. All models were fitted using cmdstanR [CmdStan v2.39.0\; @gabry2023], either directly using *Stan* code, or using the *brms* R package [@burkner2017]. Each simulation used two chains with 1,000 warm-up iterations and 1,000 post-warm-up iterations per chain. The target average acceptance probability was set to .95, except in the smallest sample size condition of Study 3 (60 subjects) and throughout Study 1, where it was increased to .98.
+
+We report the percentage of models with potential model fitting issues in each study using two diagnostics. We report the percentage of simulations that had at least one divergent transition or an E-BFMI (energy Bayesian fraction of missing information) less than .20 [default threshold used by rstan\; @guo2025a]. Divergent transitions can occur when there are areas of high curvature in the posterior distribution, which can lead to inaccurate sampling [@betancourt2018]. Low E-BFMI similarly indicates potential issues in posterior sampling [@betancourt2018].
+
+## Simulation Study 1: Linear Factor Models {#sec-study1}
+
+In Study 1, we developed a Bayesian continuous item response theory model to estimate RMU, and then compared its performance to existing reliability estimators developed for the linear factor model (coefficient alpha and coefficient H). We limited our focus to unidimensional models.
+
+The linear factor model is widely used to model responses to questionnaires or tasks with a fixed set of items. Suppose N subjects complete an extraversion questionnaire with P items. Let $y_{ij}$ indicate a response from subject *i* on item *j.* The factor model assumes each response ($y_{ij}$) is generated by a weighted combination of subject *i's* latent variable score $\theta_{i}$ plus measurement error ($\varepsilon_{ij}$). The item loading ($\lambda_{j}$) controls the influence of the latent factor on the observed measurement. An example unidimensional factor model, presented without item intercepts, is shown below:
+
+$$
+y_{ij} = \lambda_{j}\theta_{i} + \varepsilon_{ij}
+$$ {#eq-factor-model}
+
+Some model parameters need to be constrained for model identification [@bollen1989]. The model can be constrained by assuming the residual terms ($\varepsilon_{ij})$ are uncorrelated, and that the latent factor and observed score variances are equal to one. These constraints also "standardise" the factor loadings*.* The squared standardised factor loading ($\lambda_{j}^{2}$) indicates the reliability of item *j*, and the residual variance on item *j* ($\sigma_{\varepsilon_{j}}^{2}$) is $1 - \lambda_{j}^{2}$ [@revelle2018]. A weighted sum score of the items can be used to estimate each subject's latent score and its reliability can be calculated using the methods outlined below.
+
+The linear factor model is usually estimated using factor analysis or structural equation modelling techniques that utilise the means and covariances of the items [@bollen1989; @mehta2005]. Traditional factor scoring first estimates factor loadings, then uses subject responses on each item to calculate factor scores [@bartholomew2009; @estabrook2013]. In contrast, item response theory models participants' responses to each item and estimates latent parameters for each individual. RMU can be estimated from the posterior distribution of each participant's latent variable directly from the item response theory model.
+
+In this study, we compare RMU to two existing reliability measures designed for the linear factor model.
+
+### Coefficient H {#sec-coefficient-h}
+
+To estimate subjects' latent variable scores in a factor model, one can use a weighted sum of items where weights are proportional to factor loadings. This approach maximises the correlation between estimated and true latent scores [@bartholomew2009; @hancock2001; @mcneish2018]. The maximal weights for each item can be computed from the standardised factor loadings ($w_{j} = \frac{\lambda_{j}}{\left( 1 - \lambda_{j}^{2} \right)}$). The reliability of the optimally weighted items can be found using coefficient H [@mcneish2018]:
+
+$$
+H = \ \left( 1 + \left( \sum_{j = 1}^{\mathrm{P}}\frac{\lambda_{j}^{2}}{1 - \lambda_{j}^{2}} \right)^{- 1} \right)^{- 1}
+$$ {#eq-coefficient-h}
+
+If one is interested in the reliability of an equally weighted sum score of the items, when the standardised loadings vary, Omega should be used instead [@mcneish2018]. We used coefficient H because it represents the reliability of an optimal estimate of each subject's latent scores -- and is more comparable to estimates generated from the Bayesian measurement model.
+
+### Coefficient alpha
+
+Alpha is one of the most widely used methods of estimating reliability [@cronbach2004], making it a natural benchmark for comparing the performance of RMU. It can be viewed as a special case of omega or coefficient H, as when the standardised factor loadings are identical ($\lambda_{1} = \lambda_{2} = \ldots = \lambda_{\mathrm{P}})$, the item weights will also be identical. This condition is called *tau-equivalence.* Therefore, the optimal linear combination of the items will be an equally weighted sum score. Alpha measures the reliability of the resulting sum score, and can be computed using the number of items (P), sum score variance ($\sigma_{Y}^{2}$) and the average covariance between items [$\overline{\sigma}$\; @green2009]:
+
+$$
+\text{Alpha} = \frac{\mathrm{P}^{2}\overline{\sigma}}{\sigma_{Y}^{2}}
+$$ {#eq-alpha}
+
+When the tau-equivalence assumption holds, population alpha and H are identical. Due to sampling variability when estimating factor loadings, coefficient alpha and H typically differ in finite samples. When the tau-equivalence assumption is not met, coefficient alpha is negatively biased [@mcneish2018].
+
+### Estimand
+
+Because our estimand is calculated using the Bayesian model, this might favour RMU over other estimators. As a sensitivity analysis, when comparing different estimators, we will additionally use maximal reliability as an estimand, calculated by applying coefficient H to the known simulation item loadings. Maximal reliability represents the reliability of an optimally weighted sum of the items (i.e., weighted by the known loadings). Maximal reliability will generally be higher than the classical test theory estimand in smaller samples. This is because when factor loadings are estimated with error in finite samples, the resulting latent variable estimates are not necessarily optimal [@aguirre-urreta2019].
+
+### Methods
+
+#### Data generation
+
+We specified 7 factor loading conditions with varying number of items and loadings (see @fig-study1-results for factor loading values). For each factor loading condition, and at each of three simulation sample sizes (50, 250 and 1,000), we ran 6,058 simulations. Let $y_{ij}$ indicate a response from subject *i* on item *j.* Let $\lambda_{j}$ refer to the standardised item loading for item *j*. Data was generated as follows:
+
+$$
+\begin{aligned}
+\theta_{i}\ &\sim\ \text{Normal}(0,\ 1) \\
+y_{ij}\ &\sim\ \text{Normal}\left( \lambda_{j}\theta_{i},\ \sqrt{1 - \lambda_{j}^{2}} \right)
+\end{aligned}
+$$ {#eq-study1-data-generation}
+
+Simulated data was centred and scaled prior to analysis.
+
+#### Analysis
+
+Coefficient alpha and its confidence intervals were calculated using the ci.reliability function from MBESS R package [@kelley2025]. Coefficient H was estimated using two methods. The first estimator (H FA) was calculated using minimum residual factor analysis loadings estimated using the psych R package [@revelle2015]. Confidence intervals were calculated using a percentile bootstrap procedure with 1000 bootstrap resamples. We chose this approach because in practice, coefficient H is typically estimated from exploratory or confirmatory factor models. On testing, the minimal residual approach was faster than maximum likelihood methods, which is important because across all simulations 127 million bootstrapped models were fitted. The second estimator (H IRT) used the factor loadings from the Bayesian item response theory model outlined below. H IRT was calculated using each posterior draw of the loadings, generating 2000 posterior draws for H, which were then summarised using a posterior mean and 95% HDCI. We added H IRT to the analyses to test whether differences in performance were driven by the method of estimating the loadings. Because coefficient H is usually computed from exploratory or confirmatory factor models, H FA --- not H IRT --- reflects how H is typically applied in the literature.
+
+We adapted an item response theory model for continuous responses to estimate RMU [@mellenbergh2016], which is outlined below. We specified hierarchical priors on the loading parameters, which greatly reduced the number of model-fitting issues, such as divergences and low E-BFMI warnings, compared to a flat prior specification.
+
+Let $y_{ij}$ indicate a response from subject *i* on item *j.* Let $\lambda_{j}$ refer to the factor loading for item *j*. Model likelihoods and priors are as follows:
+
+$$
+\begin{aligned}
+y_{ij}\ &\sim\ \text{Normal}\left( \lambda_{j}\theta_{i},\ \sigma_{j} \right) \\
+\text{Logit}\left( \lambda_{j} \right) &= \sigma_{\lambda}z_{j} + \mu_{\lambda}, \qquad 0 < \lambda_{j} < 1 \\
+\theta_{i}\ &\sim\ \text{Normal}(0,1) \\
+\sigma_{j}\ &\sim\ \text{HalfNormal}(0,1), \qquad \sigma_{j} > 0 \\
+z_{j}\ &\sim\ \text{Logistic}(0,1) \\
+\sigma_{\lambda}\ &\sim\ \text{HalfLogistic}(0,.05), \qquad \sigma_{\lambda} > 0 \\
+\mu_{\lambda}\ &\sim\ \text{Logistic}(0,.90)
+\end{aligned}
+$$ {#eq-study1-model}
+
+The model assumes our observed scores have a normal distribution with a mean of $\lambda_{j}\theta_{i}$, and SD of $\sigma_{j}$.
+
+### Results
+
+![Study 1 (Linear Factor Model) results for RMU, showing bias (B), root mean squared error (E) and coverage (C) in each condition.](plots/2_study1_violinplot.png){#fig-study1-results}
+
+::: {.fig-note}
+*Note.* The grey violin plots show the distribution of RMU reliability estimates. Red crosses indicate the mean RMU reliability estimate, and red circles indicate the target estimand computed from test-retest simulations. The headers on each subplot indicate the standardised factor loadings used in the simulations.
+:::
+
+We analysed 127,218 simulated datasets across 21 conditions, with 7 sets of item loadings and three simulation sample sizes. @fig-study1-results displays the distribution of RMU point estimates across all simulations and key performance measures. A red circle shows the target estimand for each condition. A dashed horizontal line indicates maximal reliability. Full results are also provided in [Supplement Table 1](#supp-table-1). Sampler diagnostics indicated that model fitting issues were relatively rare (see [Supplement Table 1](#supp-table-1)).
+
+When compared to the primary (test-retest) estimand, overall bias for RMU was low (Bias = .007) and accuracy was good (RMSE = .082), and coverage of the 95% HDCIs were close to nominal levels (Coverage = 93.8%; see @tbl-study1-overall for confidence intervals). As shown in @fig-study1-results, performance varied across the simulation conditions. In some conditions coverage was low even at larger sample sizes, particularly where the item loadings varied. This may be because the hierarchical priors for the loadings pool higher and lower estimates towards the group mean.
+
+Estimates were slightly positively biased when the standardised item loadings were all zero (top left panel of @fig-study1-results). Bias was .111 at the smallest sample size (n~obs~ = 50) and decreased to .023 (n~obs~ = 1,000). Because the posterior mean of RMU is effectively bounded below by zero (see [*Theoretical Properties of RMU*](#sec-theoretical-properties)), some positive bias is inevitable when the estimand is zero.
+
+The primary estimand (simulated test-retest reliability) was similar to or lower than maximal reliability, depending on the simulation condition. The gap was larger when the population item loadings varied and at smaller simulation sample sizes, where there is increased uncertainty in the factor loadings.
+
+#### Comparison to coefficient alpha and H
+
+We compared RMU to three alternative reliability estimators: alpha, factor analysis coefficient H (H FA), and item response theory coefficient H (H IRT). The distribution of sample estimates is provided in @fig-study1-estimators, and overall performance measures are provided in @tbl-study1-overall. Performance metrics in each simulation condition can be found in [Supplementary Table 1](#supp-table-1).
+
+Performance statistics for each estimator are shown in @tbl-study1-overall. On most performance metrics, RMU and item response theory H estimated from the same Bayesian models performed similarly. As expected, given the lack of tau-equivalence in our simulations, alpha generally performed poorly compared to RMU. @fig-study1-estimators demonstrates that alpha generally underestimated maximal reliability when the population item loadings varied. However, as expected, alpha performed well when the population item loadings were equivalent across items (i.e., tau-equivalent).
+
+Factor analysis coefficient H performed poorly overall, with high error and substantial bias with respect to both the primary and secondary estimands (see @tbl-study1-overall). Even alpha performed much better than factor coefficient H. @fig-study1-estimators shows that factor analysis H performed poorly across most conditions. When all the loadings were zero (and our reliability estimand was zero) and when simulating a sample size of 50, the smallest factor analysis coefficient H we obtained was .269. One issue with factor analysis H was Heywood cases, where one standardised item loading was equal to 1 leading to reliability estimates of 1 (occurring in 4.7% of fits). However, removing Heywood cases has minimal impact on overall accuracy or bias (see [GitHub repository](https://www.bignardi.co.uk/8_bayes_reliability/2_study1_heywood_removed.html)), and @fig-study1-estimators shows that estimates are generally imprecise. In simulation conditions with stronger factor loadings and larger sample sizes (n~obs~ = 1000) all four methods yielded similar results (see @fig-study1-estimators).
+
+![Distribution of reliability estimates from RMU, coefficient alpha, coefficient H estimated via factor analysis and coefficient H estimated via Bayesian item response theory. The dashed lines show maximal reliability - coefficient H applied to the population loadings. Each black point is the average reliability estimate computed from each method.](plots/2_study1_violinplot_allestimators.png){#fig-study1-estimators}
+
+```{r}
+#| label: tbl-study1-data
+#| include: false
+
+tbl1 <- data.frame(
+  Estimator = rep(c("RMU", "alpha", "H (FA)", "H (IRT)"), 2),
+  n         = rep("127,218", 8),
+  RMSE_est  = c(".082", ".124", ".472", ".086", ".090", ".132", ".463", ".090"),
+  RMSE_lb   = c(".081", ".123", ".470", ".086", ".089", ".131", ".460", ".089"),
+  RMSE_ub   = c(".082", ".125", ".474", ".087", ".090", ".134", ".465", ".091"),
+  Bias_est  = c(".007", "-.029", ".314", ".024", "-.010", "-.046", ".296", ".007"),
+  Bias_lb   = c(".007", "-.030", ".311", ".023", "-.010", "-.047", ".294", ".006"),
+  Bias_ub   = c(".008", "-.028", ".316", ".024", "-.009", "-.045", ".299", ".007"),
+  Cov_est   = c(".938", ".852", ".373", ".941", ".921", ".810", ".455", ".926"),
+  Cov_lb    = c(".937", ".849", ".370", ".939", ".919", ".807", ".452", ".925"),
+  Cov_ub    = c(".940", ".854", ".377", ".942", ".922", ".812", ".459", ".928"),
+  EmpSe     = c(".250", ".275", ".272", ".243", ".250", ".275", ".272", ".243"),
+  check.names = FALSE
+)
+
+tbl1_note <- "Root mean squared error (RMSE) measures overall estimation accuracy, bias indicates systematic over/under-estimation, empirical standard error (EmpSE) reflects estimate variability, and coverage shows the proportion of 95% HDC or confidence intervals containing the true value. lb and ub refer to the 95% confidence interval on the performance measures."
+```
+
+```{r}
+#| label: tbl-study1-overall
+#| tbl-cap: "Overall performance of different reliability estimators in Study 1"
+#| echo: false
+#| results: asis
+
+if (is_html) {
+  library(kableExtra)
+  kbl(
+    tbl1,
+    col.names = c("", "n", "est", "lb", "ub", "est", "lb", "ub", "est", "lb", "ub", "EmpSe"),
+    align = c("l", rep("c", 11)),
+    escape = FALSE
+  ) |>
+    add_header_above(c(" " = 2, "RMSE" = 3, "Bias" = 3, "Coverage" = 3, " " = 1)) |>
+    pack_rows("Primary Estimand: Simulated Test-Retest Reliability", 1, 4) |>
+    pack_rows("Secondary Estimand: Maximal Reliability", 5, 8) |>
+    footnote(
+      general = tbl1_note,
+      general_title = "Note.",
+      footnote_as_chunk = TRUE,
+      title_format = "italic"
+    ) |>
+    kable_styling(full_width = FALSE)
+} else {
+  # PDF output: Typst table with grouped headers and merged, centred estimand
+  # rows. Quarto wraps this raw block in the "Table 1" float.
+  row_cells <- function(r) paste0("[", c(r$Estimator, r$n, r$RMSE_est, r$RMSE_lb, r$RMSE_ub,
+                                         r$Bias_est, r$Bias_lb, r$Bias_ub,
+                                         r$Cov_est, r$Cov_lb, r$Cov_ub, r$EmpSe), "]", collapse = ", ")
+  group_cell <- function(label) sprintf("table.cell(colspan: 12, align: center)[*%s*]", label)
+  body <- c(
+    group_cell("Primary Estimand: Simulated Test-Retest Reliability"),
+    sapply(1:4, function(i) row_cells(tbl1[i, ])),
+    group_cell("Secondary Estimand: Maximal Reliability"),
+    sapply(5:8, function(i) row_cells(tbl1[i, ]))
+  )
+  cat(
+    "```{=typst}\n",
+    "#block(width: 100%)[\n",
+    "  #set text(size: 8pt)\n",
+    "  #table(\n",
+    "    columns: 12,\n",
+    "    align: (left, right, right, right, right, right, right, right, right, right, right, right),\n",
+    "    stroke: none,\n",
+    "    inset: (x: 5pt, y: 2.5pt),\n",
+    "    table.hline(stroke: 0.6pt),\n",
+    "    table.header(\n",
+    "      table.cell(rowspan: 2)[], table.cell(rowspan: 2, align: right)[n],\n",
+    "      table.cell(colspan: 3, align: center)[RMSE], table.cell(colspan: 3, align: center)[Bias],\n",
+    "      table.cell(colspan: 3, align: center)[Coverage], table.cell(rowspan: 2, align: right)[EmpSe],\n",
+    "      [est], [lb], [ub], [est], [lb], [ub], [est], [lb], [ub],\n",
+    "    ),\n",
+    "    table.hline(stroke: 0.4pt),\n",
+    paste0("    ", body, ",\n", collapse = ""),
+    "    table.hline(stroke: 0.6pt),\n",
+    "  )\n",
+    "  #v(0.3em)\n",
+    "  #align(left)[#text(size: 8pt)[_Note._ ", tbl1_note, "]]\n",
+    "]\n",
+    "```\n",
+    sep = ""
+  )
+}
+```
+
+### Interim discussion
+
+RMU calculated from a Bayesian continuous item response theory model yielded good reliability estimates and was more accurate than two alternative methods (alpha and factor analysis coefficient H). RMU 95% HDCIs contained the true reliability estimate approximately 95% of the time (i.e., exhibited nominal coverage). RMU performed better not only with the primary estimand (which is estimated from the Bayesian model fits) but also with the secondary maximal reliability estimand, which is not estimated from the Bayesian models (note that both estimands converge at larger sample sizes). Coefficient H simply defines how factor loadings can be combined to estimate reliability. How those factors are estimated impacts performance. Coefficient H estimated from minimal residual factor analysis performed poorly, whereas H estimated from the Bayesian item response theory model performed similarly to RMU. Thus, while RMU is not necessarily a better estimator than IRT coefficient H, RMU can be applied much more broadly, using the same procedure for models where no equivalent of coefficient H exists.
+
+Coefficient alpha is known to be biased when the factor loadings vary [@mcneish2018], however despite this, it was significantly more accurate than factor analysis coefficient H. While some have advocated for more complex linear factor reliability estimators (e.g., coefficient H, Omega) over alpha, these alternatives may be more susceptible to overfitting and bias at small sample sizes [@aguirre-urreta2019; @cho2021; @cho2022; @edwards2021]. Researchers may prefer a conservative, low-variance estimator, even if it slightly underestimates reliability, over one that is asymptotically unbiased but imprecise in small samples. @aguirre-urreta2019 showed that when unbiased estimates of the factor loadings are used, estimation error in these statistics will lead to bias in H. Their simulation results also found that H was positively biased at small sample sizes. One possible explanation why item response theory coefficient H performed better is that we specified hierarchical priors which regularise loadings towards the group mean, inducing some bias but reducing overfitting. Because coefficient H is typically estimated from exploratory or confirmatory factor analysis models [@cho2022; @revelle2015], the performance results from item response theory H do not reflect how H is typically used in research.
+
+As expected, we found that simulated test-retest reliability from the Bayesian models increased slightly at larger sample sizes, converging to maximal reliability. At larger sample sizes, the factor loadings will be estimated with more precision, increasing reliability. This highlights the role of sample size in determining not only the accuracy of reliability estimates but also magnitude, particularly in more complex modelling scenarios.
+
+## Simulation Study 2: Signal Detection Theory Model {#sec-study2}
+
+Signal detection theory is a framework for modelling human decision-making [@kellen2021; @macmillan2005]. Signal detection theory can be used to understand how features of stimuli influence subjects' classification decisions and model individual differences in subjects' ability to discriminate between stimuli.
+
+In signal detection theory, the "correct" response varies depending on the trial condition. In a two-alternative forced choice signal detection theory experiment, subjects are presented with two kinds of stimuli (A or B), and can either respond A or B. In condition A, subjects should respond A; in condition B, subjects should respond B.
+
+Consider the following memory recognition experiment, illustrated in @tbl-sdt-outcomes. Participants are shown a set of images and then tested with a new set of images, including a mix of previously seen and new, unseen stimuli. In the testing phase, each trial has four possible outcomes: participants may correctly recognise a previously seen image ("hit"), they may fail to recognise a previously seen image ("miss"), they may also falsely recognise an unseen image ("false alarm"), or they may correctly identify the unseen image as unseen ("correct rejection"). A problem with simple metrics such as the hit rate (percentage of A responses in condition A) is that participants who always respond "A" will score 100% in the seen condition. A more appropriate metric would also account for the false alarm rate on the task.
+
+| Condition  | Response: A / Seen | Response: B / Unseen |
+|:-----------|:------------------:|:--------------------:|
+| A / Seen   | *Hit*              | *Miss*               |
+| B / Unseen | *False Alarm*      | *Correct Rejection*  |
+
+: Possible outcomes of a two-alternative forced choice Signal Detection Theory experiment {#tbl-sdt-outcomes}
+
+Researchers are often interested in measuring how well participants shift their response according to the stimuli presented, known as sensitivity or d'*.* Sensitivity (d') can be computed using the probit-transformed ($\Phi^{- 1}(x)$) Hit Rate (percentage of hits in *the seen* condition) and False Alarm Rate (percentage of false alarms in the unseen condition), see equation [-@eq-dprime] below. Hit or False alarm rates of exactly 0 or 1 lead to infinite values, so these can be adjusted by assuming each participant had at least one hit, miss, false alarm and correct rejection.
+
+$$
+{d'}_{i}\  = \phi^{- 1}(\text{Hit Rate}) - \phi^{- 1}(\text{False Alarm Rate})
+$$ {#eq-dprime}
+
+One can also model response bias (*κ*) towards A or B responses. For a two-alternative forced choice signal detection theory task, sensitivity (d') and bias (*κ*) can be modelled using a multilevel probit binomial regression model [@rouder2007; @vuorre2017], as outlined in [*Analysis*](#sec-study2-analysis) below. The random slope for condition measures how well participants shift their response according to the condition, and the random intercept captures any consistent response biases towards A or B.
+
+In this study, we focused on estimating the reliability of the sensitivity parameter d', although RMU can also be applied to the bias parameter κ. We focused on sensitivity as it assesses overall accuracy on the task, and thus individual differences in sensitivity are more commonly of interest in applied research. We compared the performance of RMU to split-half reliability.
+
+### Methods
+
+The target estimand for reliability was calculated using the same simulated test-retest procedure outlined in [*General Methods*](#sec-general-methods).
+
+#### Data Generation
+
+We used a factorial simulation design. Across all simulations, the population mean sensitivity and bias values were fixed at $\mu_{d'} = \ .5$ and $\mu_{\kappa}$ = 0, respectively. Between-person bias SD was fixed at $\sigma_{\kappa}$= .2. Trials were evenly split between conditions A and B. We varied the simulation sample sizes (n~obs~ = 50, 250, 1000), number of trials (N~trials~ = 20, 40, 80) and between-subject variance in sensitivity ($\sigma_{d'}$= 0, $\sigma_{d'}$ = .2, or $\sigma_{d'}$ = .40). When $\sigma_{d'}$= 0, there are no individual differences in the true sensitivity values, and the population reliability for sensitivity is zero. As we ran a fully factorial design, there were 27 possible combinations of the above parameters, and each simulation was repeated 11,468 times in each condition.
+
+#### Analysis {#sec-study2-analysis}
+
+To calculate split-half reliability, we randomly divided each subject's responses into two split half datasets, computed sensitivity for each subject in each half dataset (using equation [-@eq-dprime]), and then computed alpha on each split-half dataset using the same approach as Study 1 [@novick1967; @pronk2022; @revelle2018]. Computing sensitivity directly from the probit-transformed hit and false alarm rates yields very similar results to the Bayesian approach (see [our vignette](https://www.bignardi.co.uk/8_bayes_reliability/tutorial_calculating_rmu_gonogo.html#appendix-a-bayesian-vs-simple-d-estimates) comparing results from both approaches). Like Study 1, we computed maximum likelihood confidence intervals using the MBESS R package to compute alpha on split-half estimates [@kelley2025]. Alpha or H cannot be directly applied to each subject's responses because sensitivity is not computed using a sum score. Note that alpha-corrected split-half reliability slightly differs from Spearman-Brown corrected reliability which uses *standardised* alpha [@cortina1993].
+
+We used a Bayesian random intercept and slope probit binomial regression model, fitted using the *brms* R package [@burkner2017].
+
+Let $n_{ji}$ indicate the number of trials from subject *i* in condition *j*. Let $y_{i1}$ and $y_{i2}$ indicate the number of false alarms and hits for subject *i*. Condition was contrast-coded so that, for condition B trials ${\text{condition}}_{i,j = 2} = - \frac{1}{2}$, and for condition A trials ${\text{condition}}_{i,j = 1} = \frac{1}{2}$. Model likelihoods and priors are as follows:
+
+$$
+\begin{aligned}
+y_{ij}\ &\sim\ \text{Binomial}\left( n_{ij},\ p_{ij} \right) \\
+\text{probit}\left( p_{ij} \right) &= \beta_{0} + \beta_{1i} + \ (\beta_{\text{cond}} + {\beta_{2i}) \times \text{condition}}_{ij} \\
+\begin{bmatrix}
+\beta_{1} \\
+\beta_{2}
+\end{bmatrix}\ &\sim\ \text{Multivariate Normal}\left( \mu = \begin{bmatrix}
+0 \\
+0
+\end{bmatrix},\ \Sigma = \begin{bmatrix}
+\sigma_{\beta_{1}}^{2} & \sigma_{\beta_{1}\beta_{2}} \\
+\sigma_{\beta_{1}\beta_{2}} & \sigma_{\beta_{2}}^{2}
+\end{bmatrix} \right) \\
+\text{Cor}(\Sigma)\ &\sim\ \text{LKJCorrelation}(\eta = \ 1) \\
+\beta_{0},\sigma_{\beta_{1}},\sigma_{\beta_{2}}\ &\sim\ \text{StudentT}(\nu = 3,\mu = 0,\sigma = 2.5), \qquad \sigma_{\beta_{1}},\sigma_{\beta_{2}} > 0 \\
+\beta_{\text{cond}}\ &\sim\ \text{flat prior} \\
+{\text{condition}}_{ij} &= \begin{cases}
+ + 0.5 & \text{if condition} = \text{A} \\
+ - 0.5 & \text{if condition} = \text{B}
+\end{cases}
+\end{aligned}
+$$ {#eq-study2-model}
+
+For the above model, the bias parameter is equal to the negative random intercept ($\kappa_{i} = - \left( \beta_{0} + \beta_{1i} \right)$) and the sensitivity parameter is equal to the random slope ($d_{i}' = {\beta_{\text{cond}} + \beta}_{2i}$). We used weakly informative priors, including an LKJ Distribution prior (*η* = 1) for the correlation between random effects [@lewandowski2009].
+
+### Results
+
+![Study 2 (Signal detection theory) results, showing bias (B), root mean squared error (E) and coverage (C) in each condition.](plots/3_study2_violinplot.png){#fig-study2-results}
+
+::: {.fig-note}
+*Note.* The grey violin plots show the distribution of RMU reliability estimates. Red crosses indicate the mean RMU reliability estimate, and red circles indicate the target estimand computed from *test-retest simulations*.
+:::
+
+We ran 309,636 simulations across 27 conditions varying the number of trials and variation in population sensitivity*.* Detailed results in each condition are presented in @fig-study2-results and [Supplement Table 2](#supp-table-2).
+
+Overall performance of RMU was good, with low bias (.017, 95% CI \[.017, .018\]) and close to nominal coverage (96.4%, 95% CI \[96.4%, 96.5%\]). Model-fitting issues were uncommon, with few divergent transitions (occurring in only 0.6% of simulations) and no cases of low E-BFMI.
+
+As with Study 1, when population variance in sensitivity was zero (and thus population reliability is also zero), RMU sample estimates were slightly positively biased, and coverage was slightly above nominal levels. In some conditions (e.g., 80 trials, Sensitivity SD = .20), RMU was slightly negatively biased at small sample sizes (n~obs~ = 50), with bias decreasing at larger sample sizes.
+
+#### Comparison to split-half reliability
+
+@fig-study2-comparison gives an overview of the relative accuracy and precision of RMU and split-half reliability in each condition (see [Supplement Table 2](#supp-table-2) for more detail). Overall, RMU was more accurate (RMSE = .084) than split-half (RMSE = .158), with a relative RMSE of 88.1%. The relative RMSE indicates the relative difference in error between split-half and RMU estimators [.158 = .084 + 88.1% × .084\; @morris2019]. Similarly, RMU was more precise (EmpSe = .211) than split-half (EmpSe = .274), with a relative precision of 29.9%. The difference between RMU and split-half in accuracy was more notable in conditions with fewer trials, smaller simulation sample sizes and lower population variability in sensitivity. At a sample size of 1000, the differences in accuracy between RMU and split-half were moderate (all relative RMSE \< 49%). @fig-study2-comparison also highlights that split-half reliability yielded estimates of less than zero in some conditions, unlike RMU. This may explain why split-half reliability is less susceptible to positive bias when the population reliability is zero: split-half estimates are distributed roughly symmetrically around zero, whereas RMU estimates are effectively bounded below by it.
+
+Coverage was good for both RMU (Coverage = 96.4%, 95% CI \[96.4%, 96.5%\]) and split-half reliability (Coverage = 94.2%, 95% CI \[94.1%, 94.2%\]). The average confidence interval/HDCI length was larger for RMU (HDCI Length = .414) compared to split-half (CI length = .323), though this is because the latter truncates the lower bound at zero. In conditions with very low reliability (particularly when Sensitivity SD was 0), RMU exhibited over-coverage and had longer interval lengths than split-half (see [Supplementary Table 2](#supp-table-2) for details).
+
+![Study 2: Comparison of RMU and split-half reliability estimates for signal detection theory model](plots/3_study2_violinplot_comparison.png){#fig-study2-comparison}
+
+::: {.fig-note}
+*Note.* The left, red half of each violin plot indicates the distribution of RMU estimates, and the right, blue half indicates the distribution of split-half estimates. Densities are normalized to the same width. The relative standard error (RMSE or EmpSE) indicates the percentage increase in the standard error of split-half estimates relative to RMU. A 20% relative standard error indicates that the standard error of split-half is 20% greater than the RMU standard error (${SE}_{\text{split-half}} = {SE}_{\text{RMU}} + 20\% \bullet {SE}_{\text{RMU}}$).
+:::
+
+### Interim Discussion
+
+For estimating reliability of the sensitivity parameter in signal detection theory models, we found that RMU performed well on most performance measures, including bias, accuracy and coverage. On most performance measures, RMU was superior to split-half reliability, particularly at smaller sample sizes and number of trials.
+
+The reduced accuracy of split-half reliability might partly be attributable to the additional Monte Carlo error introduced by the random allocation of trials to each split-half. Considering all possible split halves may help to reduce this variability and improve the precision of the reliability estimates. Indeed, under certain conditions, coefficient alpha is equivalent to the *average* split-half reliability over all possible splits [@lord1968, p. 93]. An alternative approach to split-half estimation involves bootstrap resampling each participant's trial data to generate pseudo-test-retest observations [@pronk2022; @williams2012]. Future research could compare the performance of RMU to these more sophisticated resampling approaches.
+
+Again, it is worth emphasising that the primary benefit of RMU over split-half reliability, in our view, is not just about accuracy, but that it can be flexibly applied across a wide range of models. RMU can be extended to more complex signal detection theory models; for example, one could include additional covariates to control for extraneous factors such as time of day or control for changes in sensitivity over the testing session. Implementing resampling methods such as split-half or bootstrapping is more challenging with these more complex models.
+
+## Simulation Study 3: Reinforcement Learning Model {#sec-study3}
+
+In the behavioural and neurosciences, reinforcement learning models are used to understand the effects of rewards on trial-and-error learning and its neural mechanisms [@ludvig2011]. Individual differences in reinforcement learning model parameters have been related to several psychological traits, such as internalising [@brown2021; @cheng2024a] and ADHD [@ziegler2016] symptomatology.
+
+Despite the widespread use of reinforcement learning models, there is a lack of established methods for assessing reliability. Reliability measures derived from the linear factor model (e.g., alpha, omega, H) cannot be applied to trial-level reinforcement learning data. Moreover, applying split-half or other resampling techniques is challenging because learning from the previous trials influences performance in subsequent trials. Split-half reliability assessments are possible if there are differentiated blocks of data with different stimuli to learn [e.g., @cheng2024a]. Consequently, researchers have primarily relied on test-retest assessments to evaluate the reliability of these models [@mkrtchian2023; @schaaf2023; @vrizzi2023]. However, because reliability estimates are not portable across different populations and experimental tasks, it is essential for researchers employing these computational methods in individual differences research to have access to methods for calculating reliability in one's own study, even if retest data has not been collected.
+
+In Study 3, we evaluated the performance of RMU in the context of a reinforcement learning model applied to a two-armed bandit task. The two-armed bandit task mimics a gambler playing at two slot machines with the same reward and cost of playing, but each machine has a different reward probability. Here, one arm has a reward probability of around 75%, and the other has a reward probability of around 25%. Because participants do not know the true reward probabilities, they must explore each arm to learn which machine has the higher payout probability.
+
+We employed a Rescorla-Wagner reinforcement learning model with two subject parameters: learning rate and decision noise. We focused on estimating the reliability of the learning rate parameter. We chose a simple reinforcement learning model to reduce compute time. However, RMU could also be applied to more advanced models that account for additional behavioural features observed in the task [e.g., @palminteri2021].
+
+### Methods
+
+#### Data Generation
+
+We used a factorial simulation design varying the simulation sample size (60, 120, 240), number of trials (N~trials~ = 90, 180, 320) and learning rate standard deviation (0, .070, .138) across conditions. The maximum simulation sample size was limited to 240 to reduce computation time. Across all conditions, arms had fixed reward probabilities (25% or 75%) and rewards (2-point reward or −1-point penalty).
+
+To match the analysis model, learning rates and inverse decision noise values for each subject were generated by drawing from a normal distribution and then applying the inverse probit function. Across all simulation conditions, the population mean learning rate was fixed at .2. The population mean of the inverse decision noise parameter was fixed at .75 with a standard deviation of .058 on the latent scale; after the probit transformation, this parameter is constrained to the range 0 to 5. Study 3 included fewer simulations due to the substantially longer computation time required for each model. The number of simulations varied from 2,218 to 6,430 depending on the condition (see [Supplementary Table 3](#supp-table-3)).
+
+#### Analysis
+
+*Stan* code for the reinforcement learning model was adapted from the hBayesDM R package [@ahn2017], and models were fitted using cmdstanr [@gabry2023].
+
+Let ${\text{choice}}_{ij}$ represent the selected arm (1 or 2) by subject *i* on trial *j*. Subject-level learning rate ($\alpha_{i}$) and inverse decision noise ($\tau_{i}$; also known as inverse temperature) parameters were modelled using latent normal distributions. The probit link function was used to constrain the learning rate between 0 and 1, and the inverse decision noise ($\tau_{i}$) parameter between 0 and 5. $Q_{ij} = \left\{ q_{1ij},q_{2ij} \right\}$ represents reward expectations for arms 1 and 2, for subject *i* on trial *j,* and is updated during each trial. Model likelihoods and priors are as follows:
+
+$$
+\begin{aligned}
+{\text{choice}}_{ij}\ &\sim\ \text{Categorical}\left( \text{softmax}\left( \tau_{i}Q_{ij} \right) \right),\ \ {\text{choice}}_{ij}\  \in \left\{ 1,2 \right\} \\
+\alpha_{i} &= \phi\left( \alpha_{i}^{*} \right),\ \ \text{where}\ 0 \leq \alpha_{i} \leq 1 \\
+\tau_{i} &= 5\phi\left( \tau_{i}^{*} \right),\ \ \text{where}\ 0 \leq \tau_{i} \leq 5 \\
+\alpha_{i}^{*}\ &\sim\ \text{Normal}\left( \mu_{\alpha}^{*},\sigma_{\alpha}^{*} \right) \\
+\tau_{i}^{*}\ &\sim\ \text{Normal}\left( \mu_{\tau}^{*},\sigma_{\tau}^{*} \right)
+\end{aligned}
+$$ {#eq-study3-model}
+
+Hyperpriors:
+
+$$
+\begin{aligned}
+\mu_{\alpha}^{*},\mu_{\tau}^{*}\ &\sim\ \text{Normal}(0,1) \\
+\sigma_{\alpha}^{*},\sigma_{\tau}^{*}\ &\sim\ \text{Normal}(0,\ 0.2)
+\end{aligned}
+$$ {#eq-study3-hyperpriors}
+
+Updating of reward expectations $(Q_{ij}$) and prediction error ($\delta_{ij}$) on each trial:
+
+$$
+\begin{aligned}
+Q_{ij} &= \left\{ 0,0 \right\},\ \ \text{for}\ j = 1 \\
+\delta_{ij}\left\lbrack {\text{choice}}_{ij} \right\rbrack &= {\text{reward}}_{ij} - Q_{ij}\left\lbrack {\text{choice}}_{ij} \right\rbrack,\ \ \text{for}\ j > 1 \\
+Q_{i,j + 1}\left\lbrack {\text{choice}}_{ij} \right\rbrack &= Q_{ij}\left\lbrack {\text{choice}}_{ji} \right\rbrack + \alpha_{i} \times \delta_{ij}\left\lbrack {\text{choice}}_{ij} \right\rbrack,\ \ \text{for}\ j > 1
+\end{aligned}
+$$ {#eq-study3-updating}
+
+${\text{choice}}_{ij}$ is modelled using a log-odds scaled categorical distribution. The probability of a participant selecting the 1^st^ or 2^nd^ arm is calculated by multiplying the participant's inverse decision noise parameter ($\tau_{i}$) by the reward expectation vector $(Q_{ij}$), which is then transformed by the softmax function. When inverse decision noise decreases, subjects are more likely to choose each arm randomly (50%/50%). When inverse decision noise increases, subjects are more likely to select the arm with the higher reward expectation.
+
+The key feature of the reinforcement learning model is how subjects' reward expectations for each arm $(Q_{ij}$) are updated on each trial. On the first trial, reward expectations are initialised at 0 ($Q_{i1} = \left\{ 0,0 \right\})$. Once a subject has selected an arm and an outcome is observed, the model calculates the prediction error ($\delta_{ij}$), the difference between the selected arm's reward/punishment value and the expected reward for the chosen arm ($\delta_{ij}\left\lbrack {\text{choice}}_{ij} \right\rbrack = {\text{reward}}_{ij} - Q_{ij}\left\lbrack {\text{choice}}_{ij} \right\rbrack$). The arm's expected reward on the following trial is then updated by multiplying the subject-specific learning rate by the prediction error ($Q_{i,j + 1}\left\lbrack {\text{choice}}_{ij} \right\rbrack = Q_{ij}\left\lbrack {\text{choice}}_{ij} \right\rbrack + \alpha_{i} \times \delta_{ij}\left\lbrack {\text{choice}}_{ij} \right\rbrack$).
+
+As outlined above, we used the default priors from the hBayesDM R package for the standard deviation and mean of the population learning rate and decision noise parameters.
+
+### Results
+
+![Study 3 (reinforcement learning model) results, showing bias (B), root mean squared error (E) and coverage (C) in each condition.](plots/4_study3_violinplot.png){#fig-study3-results}
+
+::: {.fig-note}
+*Note.* The grey violin plots show the distribution of RMU reliability estimates. Red crosses indicate the mean RMU reliability estimate, and red circles indicate the target estimand computed from test-retest simulations.
+:::
+
+We ran 119,722 simulations across 27 different conditions with varying trial numbers and population learning rate variabilities. RMU performance in each condition is described in @fig-study3-results, and detailed results with Monte Carlo confidence intervals are provided in [Supplement Table 3](#supp-table-3). Issues with divergent transitions or low E-BFMI were rare, affecting only 43 fits.
+
+Overall, RMU performed well, with small average bias (−.023, 95% CI \[−.024, −.023\]), good accuracy (RMSE = .085, 95% CI \[ .084, .086\]), and slightly conservative coverage (96.4%, 95% CI \[96.3%, 96.5%\]). Bias was larger in individual conditions (up to −.106), as described below.
+
+Performance varied slightly across conditions. As with the previous studies, when the estimand was zero, RMU was slightly positively biased and HDCIs exhibited over-coverage. This is unlikely to be of practical concern because the magnitude of bias was small and the distribution of point estimates was narrowly clustered near zero. Furthermore, when the estimand was zero, HDCIs nearly always included zero (coverage ≥ .993).
+
+When the estimand was greater than zero, @fig-study3-results shows that RMU was slightly negatively biased, though bias diminished as the number of trials or simulation sample size increased. At simulation sample sizes of 60, 120, and 240, the average 95% HDCI lengths were .445, .313 and .223, respectively.
+
+### Interim Discussion
+
+In Study 3, we evaluated the performance of RMU applied to a two-armed bandit task analysed using a Rescorla-Wagner reinforcement learning model. We assessed the performance of RMU to estimate the reliability of individual differences in learning rates. Overall, RMU yielded generally accurate point estimates and well-calibrated HDCIs. In some conditions, at smaller simulation sample sizes, RMU estimates were slightly conservative (lower than the estimand), with this bias reducing in larger sample sizes.
+
+The extensive time required to fit each model prevented us from testing performance with larger sample sizes. At large sample sizes, faster methods for approximating the posterior distribution such as automatic variational inference may be required, which may impact the performance of RMU. Even at a sample size of 60, the average 95% HDCI was relatively wide (.445). This suggests that reliability estimates may be too uncertain to be informative at much smaller sample sizes, which are common in computational research. This highlights the importance of reporting uncertainty alongside point estimates.
+
+# General Discussion
+
+Reliability is a fundamental property of psychological measurement, yet methods for evaluating it have not kept pace with the increasing popularity of more complex models of behaviour. Existing techniques, such as coefficient alpha and H, are limited to estimating the reliability of (weighted) sum scores of a fixed set of items and assume a linear factor model generates the item responses. In this paper, we introduced a novel method for estimating reliability that can be widely applied across Bayesian measurement models, called relative measurement uncertainty (RMU). RMU involves randomly selecting samples from subjects' posterior and calculating the correlation between pairs of draws. Although RMU shares similarities with the empirical reliability method [@dutoit2003], our method also yields a full posterior distribution for reliability estimates -- crucial for communicating uncertainty in small studies. Simulation results suggest that RMU yields generally accurate and well-calibrated reliability estimates and uncertainty intervals across linear factor, signal detection theory and reinforcement learning models. In the accompanying [GitHub repository](https://github.com/giac01/8_bayes_reliability) we provide code and tutorials illustrating how to apply RMU to several different generative models.
+
+RMU generally matched or outperformed existing methods, including alpha, H, and split-half reliability, in terms of accuracy and coverage. Alpha performed comparably to RMU except in simulation conditions with varying item loadings, which violates its tau-equivalence assumption [@mcneish2018]. This highlights that RMU's advantage is that it is not limited to a specific measurement model and can be flexibly adapted. In the [*Applied Examples*](#sec-applied-examples) section, we illustrate how RMU can be applied to data with varying numbers of measurements per subject and measurement censoring. Consistent with previous research [@aguirre-urreta2019; @cho2021; @edwards2021], in Study 1, we found that coefficient H estimated using minimum residual factor analysis was highly inaccurate, with both high bias and variance. However, coefficient H performed as well as RMU when the loadings are estimated from a Bayesian item response theory model with regularised loadings. It is worth noting again that, unlike RMU, coefficient H can only be applied to linear factor models.
+
+In Study 2, we found that RMU yielded more accurate reliability estimates than split-half reliability for the sensitivity signal detection theory parameter, particularly at small sample sizes. In the [Applied Examples](#sec-applied-examples) section we also compared RMU and split-half estimates of reliability with data from a fluctuating bandit task, which yielded slightly different results. One limitation of split-half methods is that deciding how to split or resample the trial-level data can substantially impact the analysis [@pronk2022]. This can limit where split-half and other resampling methods can be used. In the case of large Bayesian models, refitting the data additional times on split-half or bootstrap resampled datasets may be computationally demanding.
+
+Two systematic patterns emerged across all three simulation studies and warrant comment. First, when population reliability was zero, RMU point estimates were slightly positively biased and HDCIs over-covered. This follows from the theoretical properties of RMU: because the point estimates are effectively bounded below by zero, sampling variability will push estimates upwards when the true reliability is zero. However, in these conditions the HDCIs often included zero, and the distribution of point estimates was narrowly clustered near zero. We therefore recommend that researchers should routinely report uncertainty intervals or plot the full posterior alongside the RMU point estimate. Split-half estimates, which can take negative values and are distributed roughly symmetrically around zero, did not show this bias, though at the cost of higher variance.
+
+## Limitations
+
+While our results are promising, we have not tested RMU under an exhaustive range of conditions, and more research is needed to understand potential limitations. One obvious limitation is the slightly greater computational demands compared to (overly) simplistic measures -- but these are rarely prohibitively burdensome even for laptop based computing. Future work could also explore the relative strengths and weaknesses of RMU compared to other alternative methods beyond split-half reliability, such as bootstrap resampling [@pronk2022]. Future research could also more extensively compare estimates derived from different methods, including RMU, to test-retest reliability estimates using real data.
+
+Model-based reliability estimates like RMU should be cautiously interpreted as they depend on a well-specified generative model of the responses. This is a fundamental consideration for most existing model-based reliability estimators. For example, coefficient alpha assumes each item has the same factor loading, which is often violated in practice [@graham2006; @mcneish2018]. Researchers should carefully consider whether the models employed are appropriate for their specific data and research questions.
+
+## Conclusion
+
+In this paper, we developed and evaluated a novel Bayesian method for reliability estimation that is particularly well-suited for complex behavioural assessments. While our results demonstrate that this approach can outperform several traditional reliability metrics in terms of accuracy, its most significant contribution is its versatility. This flexibility enables researchers to report reliability and its uncertainty across a substantially broader range of experimental paradigms and computational models than was previously feasible.
+
+# Code and online materials {#sec-code}
+
+All code and data (excluding simulation results) can be found in the following GitHub repository <https://github.com/giac01/8_bayes_reliability>. Direct links to web and pdf versions of each applied example are listed below. The GitHub repository has also been archived on Zenodo (<https://doi.org/10.5281/zenodo.23338878>). Simulation result files are archived on Zenodo (<https://zenodo.org/records/23340581>).
+
+- Direct link to download the GitHub repository: <https://github.com/giac01/8_bayes_reliability/archive/refs/heads/main.zip>
+- Example 1 (mean score): [web version](https://www.bignardi.co.uk/8_bayes_reliability/tutorial_rmu_sum_score_reliability.html), [pdf version](https://github.com/giac01/8_bayes_reliability/blob/main/tutorial_rmu_sum_score_reliability.pdf)
+- Example 2 (multi-armed bandit): [web version](https://www.bignardi.co.uk/8_bayes_reliability/tutorial_calculating_rmu_bandit.html), [pdf version](https://github.com/giac01/8_bayes_reliability/blob/main/tutorial_calculating_rmu_bandit.pdf)
+- Example 3 (Go/No-Go, not in main manuscript): [web version](https://www.bignardi.co.uk/8_bayes_reliability/tutorial_calculating_rmu_gonogo.html), [pdf version](https://github.com/giac01/8_bayes_reliability/blob/main/tutorial_calculating_rmu_gonogo.pdf)
+
+The reinforcement learning example (Example 2) uses the Fluctuating Bandit task data from @pike2026 (<https://doi.org/10.1017/S0033291726105340>). The [data](https://osf.io/kde4b/) and [Stan models](https://osf.io/p648q/) are openly available on the Open Science Framework (CC BY 4.0). The Go/No-Go example (Example 3), which is reported only in the online documentation and not in the main manuscript, uses data from Hedge, Powell and Sumner (2018; <https://doi.org/10.3758/s13428-017-0935-1>), available at <https://osf.io/cwzds/>.
+
+# Funding {#sec-funding}
+
+This work was performed using resources provided by the Cambridge Service for Data Driven Discovery (CSD3) operated by the University of Cambridge Research Computing Service (www.csd3.cam.ac.uk), provided by Dell EMC and Intel using Tier-2 funding from the Engineering and Physical Sciences Research Council (capital grant EP/T022159/1), and DiRAC funding from the Science and Technology Facilities Council (www.dirac.ac.uk). GB is supported in part by a Wellcome Trust Senior Research Fellowship awarded to Tom A. McAdams (grant number 220382/Z/20/Z) and previously a Klaus J Jacobs Prize to Sarah-Jayne Blakemore. GB has received travel grants from The Guarantors of Brain, Charles Slater Fund and Churchill College, Cambridge to present this work. RAK is supported by the European Union (ERC StG, CODEC, grant number 101040534) and a Hypatia Fellowship (RadboudUMC).
+
+For the purpose of Open Access, the author has applied a CC BY public copyright licence to any Author Accepted Manuscript version arising from this submission.
+
+::: {.content-visible unless-format="apaquarto-typst"}
+```{=typst}
+// Journal PDF: the supplement derivations contain wide equations, so the
+// supplement is set in a single column (starting on a new page).
+#set page(columns: 1)
+```
+:::
+
+# Supplement {#sec-supplement}
+
+## Theoretical Properties of RMU {#sec-supp-theoretical-properties}
+
+This section analytically derives two properties of RMU, both in the limiting case of an infinite number of subjects. First, we show that the RMU point estimate equals empirical reliability when both are computed from the same posterior distributions. As a corollary of the first result, the RMU point estimate cannot be negative in this limit. Second, for a simple multilevel model with known parameters and a closed-form posterior distribution, we show that RMU equals the classical test theory reliability of the mean score.
+
+### RMU and Empirical reliability
+
+#### Framework and notation
+
+Let N denote the number of subjects. Measurement data is collected from each subject and Bayesian modelling is used to quantify uncertainty in each subject's true value on a latent variable ($\theta$) for which we aim to estimate reliability. Let $p_{i}(\theta)$, $E\left\lbrack \theta|I = i \right\rbrack$ and $\text{Var}\left\lbrack \theta|I = i \right\rbrack$ denote the latent variable marginal posterior distribution, posterior mean and posterior variance for subject *i.* Let $\widehat{\boldsymbol{\theta}}$ denote the length N vector of posterior means for each subject in the sample ($\widehat{\boldsymbol{\theta}} = \ {\widehat{\theta}}_{1},{\widehat{\theta}}_{2},\ldots,{\widehat{\theta}}_{\mathrm{N}}$) and let $\sigma_{\widehat{\boldsymbol{\theta}}\ }^{2}$ denote the variance of posterior means. Let $\widehat{V}$ represent the average within-subject posterior variance across all subjects ($\widehat{V} = \mathrm{N}^{- 1}\sum_{i = 1}^{\mathrm{N}}{\text{Var}\left\lbrack \theta|I = i \right\rbrack}$).
+
+Let $\boldsymbol{\theta}_{\mathbf{j}}^{\mathbf{*}}$ denote a length N vector containing one posterior draw for each subject, $\boldsymbol{\theta}_{\mathbf{j}}^{\mathbf{*}} = \theta_{j1}^{*},\theta_{j2}^{*},\ \ldots,\theta_{j\mathrm{N}}^{*}$. We assume that, for each subject *i,* the draws $\theta_{ji}^{*}$ and $\theta_{ki}^{*}\ (j \neq k)$ are independent and identically distributed according to that subject's marginal posterior, $\theta_{ji}^{*}\ \sim\ \text{iid}\ p_{i}(\theta)$. In practice, each vector $\theta_{j}^{*}$ is a single joint MCMC draw, so its elements share that iteration's draw of any population-level parameters and are not strictly independent across subjects. The results below depend only on each subject's marginal posterior,$\ p_{i}(\theta)$, and treat draws as independent across subjects. In typical hierarchical models this dependence diminishes as N increases, because the posterior of the population-level parameters concentrates, so it does not affect the limiting results. At finite N, it can produce small differences between the RMU point estimate and empirical reliability.
+
+The RMU posterior draws ($r_{1},r_{2},\ldots,r_{\frac{\mathrm{K}}{2}}$) are computed from $\frac{\mathrm{K}}{2}$ Pearson correlations between independent posterior draw vectors, $r_{t} = \text{cor}\left( \theta_{j}^{*},\theta_{k}^{*} \right)$. The RMU point estimate can be computed as the posterior mean, $\overline{r} = {2\mathrm{K}}^{- 1}\sum_{t = 1}^{\mathrm{K}/2}r_{t}$. We write $\rho$ for the corresponding population correlation, i.e., the correlation between $\theta_{ji}^{*}$ and $\theta_{ki}^{*}$ when *i* is selected at random. With finite N, each $r_{t}$ is a noisy estimate of $\rho$. As $\mathrm{N} \rightarrow \infty$, every $r_{t}$ converges to $\rho$, so the RMU posterior collapses onto ρ and the point estimate equals ρ.
+
+Empirical reliability is the ratio of posterior mean variance divided by the sum of the posterior mean variance and average within-subject posterior variance:
+
+$$
+\text{Empirical reliability} = \frac{\sigma_{\widehat{\theta}\ }^{2}}{\sigma_{\widehat{\theta}\ }^{2} + \widehat{V}}
+$$ {#eq-supp-empirical-reliability}
+
+In this section, we assume empirical reliability is computed using the same posterior distributions as RMU.
+
+#### Theorem 1
+
+For simplicity, we will consider the case where we have an infinite sample size ($\mathrm{N}\  = \ \infty)$. In this case, we can show that the point-estimate of RMU equals empirical reliability:
+
+$$
+\overline{r} = \text{Empirical reliability}\ \text{as}\ \mathrm{N} \rightarrow \infty
+$$ {#eq-supp-theorem-1}
+
+#### Proof of Theorem 1
+
+To derive $\rho$ ($\text{Cor}\left( \theta_{j}^{*},\theta_{k}^{*} \right)$), we use the law of total covariance to find the covariance between $\theta_{j}^{*}$ and $\theta_{k}^{*}$, and the law of total variance to find their variances. Here, expectations, variances and covariances are taken over a randomly selected subject *i* and the random draws. Because draws j and k are independent conditional on subject (I), $\text{Cov}\left( \theta_{j}^{*},\theta_{k}^{*}|I \right) = 0$.
+
+$$
+\text{Cov}\left( \theta_{j}^{*},\theta_{k}^{*} \right) = E\left\lbrack \text{Cov}\left( \theta_{j}^{*}\theta_{k}^{*}|I \right) \right\rbrack + \text{Cov}\left( E\left\lbrack \theta_{j}^{*}|I \right\rbrack,E\left\lbrack \theta_{k}^{*}|I \right\rbrack \right) = 0 + \text{Cov}\left( \widehat{\theta},\widehat{\theta}\  \right) = \sigma_{\widehat{\theta}\ }^{2}
+$$ {#eq-supp-covariance}
+
+$$
+\text{Var}\left( \theta_{k}^{*} \right) = \text{Var}\left( \theta_{j}^{*} \right) = E\left\lbrack \text{Var}\left( \theta_{j}^{*}|I \right) \right\rbrack + \text{Var}\left( E\left\lbrack \theta_{j}^{*}|I \right\rbrack \right) = \widehat{V} + \sigma_{\widehat{\theta}\ }^{2},\ \ \ \text{for any}\ j\ \text{or}\ k
+$$ {#eq-supp-variance}
+
+The correlation of $\theta_{j}^{*}$ and $\theta_{k}^{*}$ is found by dividing their covariance ($\sigma_{\widehat{\theta}\ }^{2}$) by their variance ($\sigma_{\widehat{\theta}\ }^{2} + \widehat{V}$).
+
+$$
+\overline{r} = \rho = \text{Cor}\left( \theta_{j}^{*},\theta_{k}^{*} \right) = \frac{\sigma_{\widehat{\theta}\ }^{2}}{\widehat{V} + \sigma_{\widehat{\theta}\ }^{2}}
+$$ {#eq-supp-correlation}
+
+@eq-supp-correlation is identical to empirical reliability (@eq-supp-empirical-reliability). Since every $r_{t}$ converges to $\rho$ as $\mathrm{N} \rightarrow \infty$, the RMU point estimate converges to empirical reliability under the assumptions above.
+
+#### Corollary
+
+Since $\sigma_{\widehat{\theta}\ }^{2} \geq 0$ and $\widehat{V} \geq 0$, $\rho$ must also be non-negative. Therefore, the point-estimate for RMU is also non-negative in the limit. With finite N, individual $r_{t}$ and hence the lower limit of the credible interval, may be negative.
+
+### RMU applied to a multilevel model
+
+#### Framework and Notation
+
+We assume an infinite sample size of subjects $(\mathrm{N}\  = \ \infty)$, allowing us to disregard sampling error. In this example, each subject is measured T times, and we are interested in estimating reliability of subjects' mean scores. Let $y_{im}$ indicate a single measurement *m* from subject *i*. Each measurement is distributed as:
+
+$$
+y_{im}\ \sim\ \text{Normal}\left( \theta_{i},\ \sigma_{\varepsilon}^{2} \right)
+$$ {#eq-supp-measurement}
+
+Where $\theta_{i}$ indicates the expected (or "true score") value for subject *i,* and we assume constant measurement variance across subjects ($\sigma_{\varepsilon}^{2}$). Assume the true scores are normally distributed across subjects with a known population mean ($\mu$) and variance ($\sigma_{\theta}^{2}$):
+
+$$
+\theta_{1},\theta_{2},\ldots,\theta_{\mathrm{N}}\ \sim\ \text{Normal}\left( \mu,\ \sigma_{\theta}^{2} \right)
+$$ {#eq-supp-true-scores}
+
+Let $\overline{\mathbf{y}}$ denote the vector of all subject's observed mean scores $\left( \overline{\mathbf{y}} = {\overline{y}}_{1},{\overline{y}}_{2},\ldots,{\overline{y}}_{\mathrm{N}};\ \text{where}\ {\overline{y}}_{i} = \mathrm{T}^{- 1}\sum_{m = 1}^{\mathrm{T}}{y_{im}} \right)$. The reliability of the mean scores is well-known in classical test theory [CTT\; @levy2016, p. 165; @lord1968, p. 111]:
+
+$$
+\text{CTT Reliability}\left( \overline{\mathbf{y}} \right) = \frac{\sigma_{\theta}^{2}}{\sigma_{\theta}^{2} + \frac{\sigma_{\varepsilon}^{2}}{\mathrm{T}}}
+$$ {#eq-supp-ctt-reliability}
+
+Measurements are modelled using a multilevel model with known $\sigma_{\varepsilon}^{2}$, $\sigma_{\theta}^{2}$ and $\mu$ model parameters values [@gelman2021, p. 116; @levy2016, p. 168], which has a closed form posterior distribution. The model likelihood for each subject's mean score (${\overline{y}}_{i}$) and prior for the true scores are outlined below.
+
+$$
+{\overline{y}}_{i}\ \sim\ \text{Normal}\left( \theta_{i},\frac{\sigma_{\varepsilon}^{2}}{\mathrm{T}} \right)
+$$ {#eq-supp-likelihood}
+
+$$
+\theta_{i}\ \sim\ \text{Normal}\left( \mu,\ \sigma_{\theta}^{2} \right)
+$$ {#eq-supp-prior}
+
+The posterior distribution for each subject's true score ($\theta_{i}$) is normally distributed with mean ${\widehat{\theta}}_{i}$ and variance $V$ [@gelman2021, p. 116; @levy2016, p. 168]:
+
+$$
+\theta_{i}|\mu,\sigma_{\theta}^{2},\overline{\mathbf{y}}\ \sim \text{Normal}\left( {\widehat{\theta}}_{i},V \right)
+$$ {#eq-supp-posterior}
+
+$$
+{\widehat{\theta}}_{i} = \ \frac{\frac{1}{\frac{\sigma_{\varepsilon}^{2}}{\mathrm{T}}}{\overline{y}}_{i} + \frac{1}{\sigma_{\theta}^{2}}\mu}{\frac{1}{\frac{\sigma_{\varepsilon}^{2}}{\mathrm{T}}} + \frac{1}{\sigma_{\theta}^{2}}}
+$$ {#eq-supp-posterior-mean}
+
+$$
+V = \ \frac{1}{\frac{1}{\frac{\sigma_{\varepsilon}^{2}}{\mathrm{T}}} + \frac{1}{\sigma_{\theta}^{2}}} = \frac{\frac{\sigma_{\theta}^{2}\sigma_{\varepsilon}^{2}}{\mathrm{T}}}{\frac{\sigma_{\varepsilon}^{2}}{\mathrm{T}} + \sigma_{\theta}^{2}}
+$$ {#eq-supp-posterior-variance}
+
+Let $\boldsymbol{\theta}_{\mathbf{j}}^{\mathbf{*}}$ denote a length N vector of random draws from each subject's posterior ($\boldsymbol{\theta}_{\mathbf{j}}^{\mathbf{*}} = \theta_{j1}^{*},\theta_{j2}^{*},\ \ldots,\theta_{j\mathrm{N}}^{*}$). Because the sample is infinite, RMU can be calculated without error by randomly drawing two vectors of posterior draws and calculating the correlation between them, $\text{RMU} = \ \text{Cor}\left( \boldsymbol{\theta}_{\mathbf{j}}^{\mathbf{*}},\boldsymbol{\theta}_{\mathbf{k}}^{\mathbf{*}} \right)$.
+
+#### Theorem 2
+
+The RMU point estimate derived from the above multilevel model is equivalent to classical test theory reliability:
+
+$$
+\overline{r} = \rho = \ \text{Cor}\left( \boldsymbol{\theta}_{\mathbf{j}}^{\mathbf{*}},\boldsymbol{\theta}_{\mathbf{k}}^{\mathbf{*}} \right) = \ \frac{\sigma_{\theta}^{2}}{\sigma_{\theta}^{2} + \frac{\sigma_{\varepsilon}^{2}}{\mathrm{T}}} = \text{CTT Reliability}\left( \overline{\mathbf{y}} \right)
+$$ {#eq-supp-theorem-2}
+
+#### Proof of Theorem 2
+
+To derive $\text{Cor}\left( \boldsymbol{\theta}_{\mathbf{j}}^{\mathbf{*}},\boldsymbol{\theta}_{\mathbf{k}}^{\mathbf{*}} \right)$, we first need to find $\text{Var}\left( \widehat{\boldsymbol{\theta}} \right)$, $\text{Var}\left( \boldsymbol{\theta}_{\mathbf{j}}^{\mathbf{*}} \right)$ and $\text{Cov}\left( \boldsymbol{\theta}_{\mathbf{j}}^{\mathbf{*}},\boldsymbol{\theta}_{\mathbf{k}}^{\mathbf{*}} \right)$. The posterior mean variance is smaller than the true score variance:
+
+$$
+\begin{aligned}
+\text{Var}\left( \widehat{\boldsymbol{\theta}} \right) &= \text{Var}\left( \frac{\frac{1}{\frac{\sigma_{\varepsilon}^{2}}{\mathrm{T}}}\overline{\mathbf{y}} + \frac{\mu}{\sigma_{\theta}^{2}}}{\frac{1}{\frac{\sigma_{\varepsilon}^{2}}{\mathrm{T}}} + \frac{1}{\sigma_{\theta}^{2}}} \right) = \text{Var}\left( \frac{\frac{1}{\frac{\sigma_{\varepsilon}^{2}}{\mathrm{T}}}}{\frac{1}{\frac{\sigma_{\varepsilon}^{2}}{\mathrm{T}}} + \frac{1}{\sigma_{\theta}^{2}}}\overline{\mathbf{y}} \right) = \left( \frac{\sigma_{\theta}^{2}}{\frac{\sigma_{\varepsilon}^{2}}{\mathrm{T}} + \sigma_{\theta}^{2}} \right)^{2}\text{Var}\left( \overline{\mathbf{y}} \right) \\
+ &= \left( \frac{\sigma_{\theta}^{2}}{\frac{\sigma_{\varepsilon}^{2}}{\mathrm{T}} + \sigma_{\theta}^{2}} \right)^{2}\left( \frac{\sigma_{\varepsilon}^{2}}{\mathrm{T}} + \sigma_{\theta}^{2} \right) = \frac{\sigma_{\theta}^{4}}{\frac{\sigma_{\varepsilon}^{2}}{\mathrm{T}} + \sigma_{\theta}^{2}}
+\end{aligned}
+$$ {#eq-supp-var-posterior-means}
+
+A vector of posterior draws $\boldsymbol{\theta}_{\mathbf{j}}^{\mathbf{*}}$ can be decomposed as the sum of the posterior means $(\widehat{\boldsymbol{\theta}})$ and an error vector $(\boldsymbol{\nu}_{\mathbf{j}})$, such that $\boldsymbol{\nu}_{\mathbf{j}} = \nu_{j1},\nu_{j2},\ldots,\nu_{j\mathrm{N}}\ \sim\ \text{iid}\ \text{Normal}(0,V).$ The variance of posterior draws corresponds to the true score variance ($\sigma_{\theta}^{2}$):
+
+$$
+\begin{aligned}
+\text{Var}\left( \boldsymbol{\theta}_{\mathbf{j}}^{*} \right) &= \text{Var}\left( \widehat{\boldsymbol{\theta}} + \boldsymbol{\nu}_{\mathbf{j}} \right) = \text{Var}\left( \widehat{\boldsymbol{\theta}} \right) + \text{Var}\left( \boldsymbol{\nu}_{\mathbf{j}} \right) = \\
+&\frac{\sigma_{\theta}^{4}}{\frac{\sigma_{\varepsilon}^{2}}{\mathrm{T}} + \sigma_{\theta}^{2}} + \frac{\frac{\sigma_{\theta}^{2}\sigma_{\varepsilon}^{2}}{\mathrm{T}}}{\frac{\sigma_{\varepsilon}^{2}}{\mathrm{T}} + \sigma_{\theta}^{2}} = \frac{\frac{\sigma_{\theta}^{2}\sigma_{\varepsilon}^{2}}{\mathrm{T}} + \sigma_{\theta}^{4}}{\frac{\sigma_{\varepsilon}^{2}}{\mathrm{T}} + \sigma_{\theta}^{2}} = \frac{\sigma_{\theta}^{2}\left( \frac{\sigma_{\varepsilon}^{2}}{\mathrm{T}} + \sigma_{\theta}^{2} \right)}{\frac{\sigma_{\varepsilon}^{2}}{\mathrm{T}} + \sigma_{\theta}^{2}} = \sigma_{\theta}^{2}
+\end{aligned}
+$$ {#eq-supp-var-posterior-draws}
+
+Since different posterior draws $\left\{ \boldsymbol{\theta}_{\mathbf{j}}^{\mathbf{*}},\boldsymbol{\theta}_{\mathbf{k}}^{\mathbf{*}} \right\}$ have independent error vectors ($\boldsymbol{\nu}_{\mathbf{j}}\bot\boldsymbol{\nu}_{\mathbf{k}}$), their covariance equals the posterior mean variance:
+
+$$
+\text{Cov}\left( \boldsymbol{\theta}_{\mathbf{j}}^{\mathbf{*}},\boldsymbol{\theta}_{\mathbf{k}}^{\mathbf{*}} \right) = \text{Cov}\left( \widehat{\boldsymbol{\theta}} + \boldsymbol{\nu}_{\mathbf{j}},\widehat{\boldsymbol{\theta}} + \boldsymbol{\nu}_{\mathbf{k}} \right) = \text{Var}\left( \widehat{\boldsymbol{\theta}} \right)
+$$ {#eq-supp-cov-posterior-draws}
+
+Finally, we can show that the correlation between two independent sets of random draws from each subject's posterior $\left\{ \boldsymbol{\theta}_{\mathbf{j}}^{\mathbf{*}},\boldsymbol{\theta}_{\mathbf{k}}^{\mathbf{*}} \right\}$ corresponds to the reliability of the mean score:
+
+$$
+\begin{aligned}
+\text{Cor}\left( \boldsymbol{\theta}_{\mathbf{j}}^{\mathbf{*}},\boldsymbol{\theta}_{\mathbf{k}}^{\mathbf{*}} \right) &= \frac{\text{Cov}\left( \boldsymbol{\theta}_{\mathbf{j}}^{\mathbf{*}},\boldsymbol{\theta}_{\mathbf{k}}^{\mathbf{*}} \right)}{\text{Var}\left( \boldsymbol{\theta}_{\mathbf{j}}^{\mathbf{*}} \right)} = \frac{\text{Var}\left( \widehat{\boldsymbol{\theta}} \right)}{\text{Var}\left( \boldsymbol{\theta}_{\mathbf{j}}^{\mathbf{*}} \right)} = \\
+&\frac{\sigma_{\theta}^{4}}{\frac{\sigma_{\varepsilon}^{2}}{\mathrm{T}} + \sigma_{\theta}^{2}}/\sigma_{\theta}^{2}\  = \ \frac{\sigma_{\theta}^{2}}{\sigma_{\theta}^{2} + \frac{\sigma_{\varepsilon}^{2}}{\mathrm{T}}} = \text{CTT Reliability}\left( \overline{\mathbf{y}} \right)
+\end{aligned}
+$$ {#eq-supp-cor-posterior-draws}
+
+Note that each participant's posterior mean (${\widehat{\theta}}_{i}$) is a weighted combination of their mean score (${\overline{y}}_{i}$) and the population mean ($\mu$). The posterior means (${\widehat{\theta}}_{i}$) are weighted closer to the population mean when $\frac{\sigma_{\varepsilon}^{2}}{\mathrm{T}}$ increases or the true score variance ($\sigma_{\theta}^{2}$) decreases. This shrinkage (or regularization) improves accuracy by reducing variance while introducing only minimal bias [@mcelreath2020]. The use of regularised posterior means does not bias RMU reliability estimates in this example [c.f., @brown2014, p. 314]. Similarly, in classical test theory, Kelley's formula indicates that true scores are best estimated by adjusting observed scores toward the population mean proportionally to the reliability coefficient [@levy2016, p. 158].
+
+## Supplement Tables {#sec-supp-tables}
+
+```{=typst}
+// PDF only: the supplement tables are wide, so they are set on single-column
+// landscape pages at a small font size.
+#set page(flipped: true, columns: 1)
+#set text(size: 6.5pt)
+```
+
+::: {.content-visible unless-format="html"}
+```{=typst}
+// PDF: each supplement table starts on a new page with a larger title.
+#pagebreak(weak: true)
+#block(below: 0.6em)[#text(size: 14pt, weight: "bold")[Supplement Table 1]]
+#block(below: 1.2em)[#text(size: 10.5pt, style: "italic")[Study 1 Results Table: Performance Comparison of Reliability Estimators for Linear Factor Models]]
+```
+:::
+
+:::: {#supp-table-1}
+::: {.content-visible when-format="html"}
+::: {.supp-table-title}
+Supplement Table 1
+:::
+::: {.supp-table-subtitle}
+Study 1 Results Table: Performance Comparison of Reliability Estimators for Linear Factor Models
+:::
+:::
+
+```{r}
+#| label: supp-table-1-html
+#| echo: false
+#| results: asis
+include_gt_table("results_tables/2_study1_performance_comparison_differentestimators.html")
+```
+::::
+
+::: {.content-visible unless-format="html"}
+```{=typst}
+// PDF: each supplement table starts on a new page with a larger title.
+#pagebreak(weak: true)
+#block(below: 0.6em)[#text(size: 14pt, weight: "bold")[Supplement Table 2]]
+#block(below: 1.2em)[#text(size: 10.5pt, style: "italic")[Study 2 Results Table: Performance Comparison of RMU and split-half reliability for SDT models]]
+```
+:::
+
+:::: {#supp-table-2}
+::: {.content-visible when-format="html"}
+::: {.supp-table-title}
+Supplement Table 2
+:::
+::: {.supp-table-subtitle}
+Study 2 Results Table: Performance Comparison of RMU and split-half reliability for SDT models
+:::
+:::
+
+```{r}
+#| label: supp-table-2-html
+#| echo: false
+#| results: asis
+include_gt_table("results_tables/3_study2_performance_comparison.html")
+```
+::::
+
+::: {.content-visible unless-format="html"}
+```{=typst}
+// PDF: each supplement table starts on a new page with a larger title.
+#pagebreak(weak: true)
+#block(below: 0.6em)[#text(size: 14pt, weight: "bold")[Supplement Table 3]]
+#block(below: 1.2em)[#text(size: 10.5pt, style: "italic")[Study 3 Results Table: Performance of RMU for Reinforcement Learning Models]]
+```
+:::
+
+:::: {#supp-table-3}
+::: {.content-visible when-format="html"}
+::: {.supp-table-title}
+Supplement Table 3
+:::
+::: {.supp-table-subtitle}
+Study 3 Results Table: Performance of RMU for Reinforcement Learning Models
+:::
+:::
+
+```{r}
+#| label: supp-table-3-html
+#| echo: false
+#| results: asis
+include_gt_table("results_tables/4_study3_performance_comparison.html")
+```
+::::
+
+::: {.content-visible when-format="apaquarto-typst"}
+```{=typst}
+// APA manuscript PDF: back to portrait pages and the main font size for the reference list.
+#set page(flipped: false)
+#set text(size: 12pt)
+```
+:::
+
+::: {.content-visible unless-format="apaquarto-typst"}
+```{=typst}
+// Journal PDF: back to portrait two-column pages and the main font size for the reference list.
+#set page(flipped: false, columns: 2)
+#set text(size: 9.5pt)
+```
+:::
