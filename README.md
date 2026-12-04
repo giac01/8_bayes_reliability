@@ -32,14 +32,13 @@ All code runs in the **`bignardig/tidyverse461`** Docker container (**R 4.6.1**;
 | Analysis scripts and applied-example model fitting | `*_2_analysis.R`, `applied_example_pike/02_01_*.R` | `bignardig/tidyverse461:v5` |
 | Tutorials and applied-example notebook | `tutorial_*.qmd`, `applied_example_pike/02_02_pike_2026_bandit.qmd` | `bignardig/tidyverse461:v6` (updates `gbtoolbox`, in which `reliability()` was renamed `rmu()`) |
 
-The simulation results in `results/` were produced with the v2/v3 containers; the summary tables and figures (`results_tables/`, `plots/`) are produced from them with v5. Each `_2_analysis.R` script states this in its header. The container does not include cmdstan (v2.39.0), which is installed separately and pointed to with `cmdstanr::set_cmdstan_path()` in the simulation scripts (`0_set_cmdstan_path_cluster.R` on the HPC).
+The simulation results in `results/` were produced with the v2/v3 containers; the summary tables and figures (`results_tables/`, `plots/`) are produced from them with v5. Each `_2_analysis.R` script states this in its header. The container does not include cmdstan (v2.39.0), which is installed separately and pointed to with `cmdstanr::set_cmdstan_path()` in the simulation scripts.
 
 The only difference between v5 and v6 is the version of [`gbtoolbox`](https://github.com/giac01/gbtoolbox): in v6 the RMU function is called `rmu()` and gains methods for fitted `brms` and `hBayesDM` model objects. The simulation and analysis scripts call it by its old name, `reliability()`, which still works in v6 (it is a deprecated alias for `rmu()` that gives identical results), so in practice either container can be used for the analysis scripts. The tutorials and the applied-example notebook use `rmu()` and therefore need v6.
 
 ## Structure
 
 - `install_packages.R` — checks a list of required R packages and installs any that are missing
-- `0_set_cmdstan_path_cluster.R` — sets the `cmdstan` install path when running on the HPC cluster
 - `1_setup.R` — loads packages and sources all helper functions in `helper_functions/`
 - `2_*`, `3_*`, `4_*`, `5_*`, `6_*` — simulation and analysis scripts for each study (see below)
 - `9_manuscript_normal_posterior_plot_withpoints.R` — generates the normal-posterior illustrative figure used in the manuscript
@@ -121,7 +120,7 @@ Standalone worked tutorials, not tied to the paper's simulation studies. All thr
 - [`tutorial_rmu_sum_score_reliability.html`](tutorial_rmu_sum_score_reliability.html) (source: `tutorial_rmu_sum_score_reliability.qmd`) — demonstrates RMU for estimating mean/sum score reliability using a simple multilevel simulation (repeated length measurements), again showing both the fitted-`brms`-model and the manual posterior-draw-matrix routes into `rmu()`
 - [`tutorial_calculating_rmu_bandit.html`](tutorial_calculating_rmu_bandit.html) (source: `tutorial_calculating_rmu_bandit.qmd`) — calculates RMU reliability for a reinforcement-learning (fluctuating bandit) task fit hierarchically with `hBayesDM::bandit4arm_4par()`, both manually from posterior draws and automatically via `rmu()`
 
-PDF versions of each tutorial (`tutorial_*.pdf`) are rendered from the same `.qmd` sources with `quarto render <file>.qmd --to typst` inside `bignardig/tidyverse461:v6` (see `99_test_tutorials.txt` for the commands used).
+PDF versions of each tutorial (`tutorial_*.pdf`) are rendered from the same `.qmd` sources with `quarto render <file>.qmd --to typst` inside `bignardig/tidyverse461:v6` (see `dev/99_test_tutorials.txt` for the commands used).
 
 ## Data sources and licences
 

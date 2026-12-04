@@ -23,3 +23,18 @@ zenodo_upload_applied_example_fits/
 *_files/
 .quarto/
 .positai
+
+# Simulation progress markers (folders are created by the helper functions)
+progress_*/
+
+# Build outputs and logs that should not be committed
+*.log
+Rplots.pdf
+README.html
+8_bayes_reliability_manuscript.html
+8_bayes_reliability_manuscript.tex
+8_bayes_reliability_manuscript_apa.pdf
+8_bayes_reliability_manuscript_twocolumn.pdf
+Reviewer-Comments*.html
+Reviewer-Comments*.tex
+Reviewer-Comments*.pdf

@@ -250,6 +250,7 @@
   }
 
   if ((i %% 10)==0){
+    dir.create("progress_sdt", showWarnings = FALSE)
     write.csv(data.frame(y=""), file.path("progress_sdt",paste0(i,".ignore")))
   }
 

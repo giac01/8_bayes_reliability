@@ -243,6 +243,7 @@ run_study3_simulation = function(
   }
 
   if ((i %% 5)==0){
+    dir.create("progress_ri", showWarnings = FALSE)
     write.csv(data.frame(y=""), file.path("progress_ri",paste0(i,".ignore")))
   }
 

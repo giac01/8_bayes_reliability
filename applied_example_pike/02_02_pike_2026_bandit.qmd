@@ -480,7 +480,7 @@ plot_subject_densities = function(fit, ids, session_label, pars = subj_pars, yma
 }
 
 plot_subject_densities(fit_bandit_all, ids_all[1:50], "T1 (N = 547; Random 50 selected for visualisation)")
-ggsave("02_pike_posteriors.png", width = 7, height = 2.5, dpi = 800)
+ggsave("figures/02_pike_posteriors.png", width = 7, height = 2.5, dpi = 800)
 
 # plot_subject_densities(fit_bandit_fullsample_second, ids_t2, "T2")
 ```
@@ -555,7 +555,7 @@ draw_pairs |>
     axis.ticks    = element_blank()
   )
 
-ggsave("02_pike_draw_pair_correlations.png", width = 7, height = 7, dpi = 800)
+ggsave("figures/02_pike_draw_pair_correlations.png", width = 7, height = 7, dpi = 800)
 ```
 
 # Test-retest reliability
@@ -797,7 +797,7 @@ comparison %>%
     axis.title = element_text(size = 11)
     )
 
-ggsave("02_pike_reliability_comparson_all.pdf", width = 6.5, height = 4)
+ggsave("figures/02_pike_reliability_comparson_all.pdf", width = 6.5, height = 4)
 ```
 
 
@@ -832,7 +832,7 @@ comparison_no_t2 %>%
     axis.title = element_text(size = 10)
     ) 
 
-ggsave("02_pike_reliability_comparson_no_t2.png", width = 7.2, height = 4.2, dpi = 600)
+ggsave("figures/02_pike_reliability_comparson_no_t2.png", width = 7.2, height = 4.2, dpi = 600)
 ```
 
 ## Filtering out T2 estimates and small sample RMU/split-half estimates. 
@@ -869,7 +869,7 @@ comparison_no_t2 %>%
     plot.tag   = element_text(size = 14, face = "bold")
     )
 
-ggsave("02_pike_reliability_comparson_no_t2ort1.png", width = 7, height = 4, dpi = 800)
+ggsave("figures/02_pike_reliability_comparson_no_t2ort1.png", width = 7, height = 4, dpi = 800)
 ```
 
 # Communicating uncertainty in RMU
@@ -974,7 +974,7 @@ rmu_density_df %>%
     strip.text      = element_text(size = 8)
   )
 
-ggsave("02_pike_rmu_density_bands.png", width = 7.5, height = 3, dpi = 800)
+ggsave("figures/02_pike_rmu_density_bands.png", width = 7.5, height = 3, dpi = 800)
 ```
 
 ## Does rescaling parameters change reliability estimates?
@@ -1045,7 +1045,7 @@ draws_long_z %>%
     strip.text    = element_text(size = 8)
   )
 
-ggsave("02_pike_posteriors_transformed.png", width = 7, height = 2.5, dpi = 800)
+ggsave("figures/02_pike_posteriors_transformed.png", width = 7, height = 2.5, dpi = 800)
 ```
 
 ### RMU on the probit-transformed scale
@@ -1117,7 +1117,7 @@ rmu_scale_comparison %>%
     axis.title = element_text(size = 10)
   )
 
-ggsave("02_pike_rmu_scale_comparison.png", width = 6.5, height = 4, dpi = 600)
+ggsave("figures/02_pike_rmu_scale_comparison.png", width = 6.5, height = 4, dpi = 600)
 ```
 
 # Appendix: the Stan model
