@@ -399,7 +399,7 @@ RMU estimates reliability using the posterior distributions for each subject's t
 
 To estimate RMU, `rmu()` first randomly splits the posterior draws into two halves (so with 20,000 posterior draws, each half contains 10,000). It then takes the first draw from each half, which gives every subject a pair of `d'` values, and calculates the correlation between the two across subjects. This correlation is a single "draw" of RMU reliability. Repeating this for every pair of draws (10,000 times here) builds up a posterior distribution for reliability, from which we can calculate point estimates and credible intervals.
 
-![RMU reliability estimation process](tutorial_rmu_plot.png)
+![RMU reliability estimation process](plots/tutorial_rmu_plot.png)
 
 One can think of RMU as a way of simulating test-retest reliability from a single session: each pair of draws is one simulated "test" and "retest" score per subject, and the correlation between them is one simulated test-retest correlation. RMU is closely related to the [empirical reliability](#empirical-reliability) estimator, which estimates reliability by comparing the variance of the posterior means to the average posterior variance across all subjects.
 
