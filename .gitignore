@@ -38,3 +38,8 @@ README.html
 Reviewer-Comments*.html
 Reviewer-Comments*.tex
 Reviewer-Comments*.pdf
+
+# Compiled Stan executables (cmdstanr rebuilds them from the .stan files)
+stan_models/**
+!stan_models/**/
+!stan_models/**/*.stan

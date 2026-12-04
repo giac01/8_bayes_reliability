@@ -42,8 +42,8 @@ The only difference between v5 and v6 is the version of [`gbtoolbox`](https://gi
 - `1_setup.R` — loads packages and sources all helper functions in `helper_functions/`
 - `2_*`, `3_*`, `4_*`, `5_*`, `6_*` — simulation and analysis scripts for each study (see below)
 - `9_manuscript_normal_posterior_plot_withpoints.R` — generates the normal-posterior illustrative figure used in the manuscript
-- `helper_functions/` — shared R functions (simulation, model-fitting, and reliability-estimation helpers); `helper_functions/depreciated/` holds superseded versions kept for reference
-- `stan_models/` — Stan model files
+- `helper_functions/` — shared R functions (simulation, model-fitting, and reliability-estimation helpers); `helper_functions/deprecated/` holds superseded or unused functions kept for reference (not loaded by `1_setup.R`)
+- `stan_models/` — Stan models used in the paper (`stan_inequiv_factor_model_v16.stan` for Study 1; `stan_two_arm_bandit_v6.stan` for Study 3 and the applied example); `stan_models/old/` holds earlier development versions kept for reference
 - `data/` — the openly available datasets used by the tutorials and applied example (see [Data sources and licences](#data-sources-and-licences) below)
 - `download_simulation_results_from_zenodo.R` — downloads the raw simulation results from Zenodo into `results/` (see [Simulation results](#simulation-results) below)
 - `results/` — raw simulation output (empty on GitHub; download it from [Zenodo](https://doi.org/10.5281/zenodo.23340581))
@@ -59,7 +59,7 @@ Simulates single-factor data across a range of sample sizes and loading patterns
 
 - `2_study1_0_slurm` — HPC job submission script
 - `2_study1_0_run_in_command_line` — runs the simulation locally in the project's Docker container
-- `2_study1_1_simulate.R` — for each combination of sample size and loading set, simulates data and fits `stan_models/stan_inequiv_factor_model_v14.stan`
+- `2_study1_1_simulate.R` — for each combination of sample size and loading set, simulates data and fits `stan_models/stan_inequiv_factor_model_v16.stan`
 - `2_study1_2_analysis.R` — reads in and summarises the simulation output (bias, RMSE, coverage) across conditions
 
 Simulation functions used: **`sim_factor_stnd`** (generates standardised-loading factor data), **`run_study1_simulation`** (orchestrates simulation + Stan fit + reliability estimation for one condition, internally calling `coef_h` for coefficient H and `gbtoolbox::reliability()` for the RMU correlation from posterior draws)
