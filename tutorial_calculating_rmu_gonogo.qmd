@@ -25,7 +25,7 @@ This tutorial can be run and tested inside the docker image `bignardig/tidyverse
 You don't need docker to follow along, though -- you can also run the code the usual way, in your own R installation. The code in [Installing the required R packages](#installing-the-required-r-packages) will install all the necessary R packages for you.
 :::
 
-This is a brief walk-through of how to calculate reliability using the approach (relative measurement uncertainty; RMU) described in our [pre-print](https://osf.io/preprints/psyarxiv/h54k8_v1).
+This is a brief walk-through of how to calculate reliability using the approach (relative measurement uncertainty; RMU) described in our [pre-print](https://osf.io/preprints/psyarxiv/h54k8).
 
 In this example, we will calculate RMU reliability for the `d'` parameter estimated from a go/no-go task. We will also compare our results to other methods, including test-retest, split-half and empirical reliability.
 

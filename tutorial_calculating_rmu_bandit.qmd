@@ -27,7 +27,7 @@ This tutorial can be run and tested inside the docker image `bignardig/tidyverse
 You don't need docker to follow along, though -- you can also run the code the usual way, in your own R installation. The code in [Setup] will install all the necessary R packages for you.
 :::
 
-This is a brief walk-through of how to calculate reliability using relative measurement uncertainty (RMU) described in our [pre-print](https://osf.io/preprints/psyarxiv/h54k8_v1), this time applied to a **reinforcement learning task** rather than a signal-detection model (see the [go/no-go tutorial](tutorial_calculating_rmu_gonogo.html) for that example).
+This is a brief walk-through of how to calculate reliability using relative measurement uncertainty (RMU) described in our [pre-print](https://osf.io/preprints/psyarxiv/h54k8), this time applied to a **reinforcement learning task** rather than a signal-detection model (see the [go/no-go tutorial](tutorial_calculating_rmu_gonogo.html) for that example).
 
 Reinforcement learning models can be fit hierarchically in a Bayesian framework, and [`hBayesDM`](https://github.com/CCS-Lab/hBayesDM) is a popular R package that ships ready-made Stan models for many common tasks, so you don't have to write your own Stan code. This tutorial shows:
 
@@ -293,7 +293,7 @@ If any divergences show up or Rhat/ESS still look poor at these settings, try in
 
 # Reliability Estimation
 
-RMU reliability only needs the posterior draws for each participant's parameter, from a single model fit -- there's no need for retest data or split-half models. RMU is described in the [go/no-go tutorial](tutorial_calculating_rmu_gonogo.html#rmu) and in the [pre-print](https://osf.io/preprints/psyarxiv/h54k8_v1).
+RMU reliability only needs the posterior draws for each participant's parameter, from a single model fit -- there's no need for retest data or split-half models. RMU is described in the [go/no-go tutorial](tutorial_calculating_rmu_gonogo.html#rmu) and in the [pre-print](https://osf.io/preprints/psyarxiv/h54k8).
 
 ## Manually: pulling a matrix of posterior draws
 
@@ -489,7 +489,7 @@ Here they line up closely, but that won't always be true -- when RMU differs not
 
 # Empirical reliability
 
-Next we will compare RMU to the empirical reliability method (Du Toit, 2003), which is another approach to calculating reliability for Bayesian or maximum-likelihood models. In our [pre-print](https://osf.io/preprints/psyarxiv/h54k8_v1), we show that point-estimates from RMU and empirical reliability when estimated from the same posterior draws should be identical in large samples. 
+Next we will compare RMU to the empirical reliability method (Du Toit, 2003), which is another approach to calculating reliability for Bayesian or maximum-likelihood models. In our [pre-print](https://osf.io/preprints/psyarxiv/h54k8), we show that point-estimates from RMU and empirical reliability when estimated from the same posterior draws should be identical in large samples. 
 
 Take a single parameter as an example, say the reward learning rate `Arew`. For each participant $p$, the fitted model gives us a point estimate, $\hat\theta_p$ (`Arew`'s posterior mean for that participant), and a measure of how uncertain that estimate is, $\hat V_p$ (`Arew`'s posterior *variance* for that participant -- i.e. the squared posterior SD of their `Arew` draws). Across all $N = 115$ participants, this gives us two vectors, $\hat\theta = \{\hat\theta_1, \hat\theta_2, \dots, \hat\theta_N\}$ and $\hat V = \{\hat V_1, \hat V_2, \dots, \hat V_N\}$ -- exactly the `mean` and (squared) `sd` columns that `fit_bandit$fit$summary()` reports for each participant.
 

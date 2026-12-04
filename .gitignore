@@ -15,6 +15,8 @@ data/*
 machine.file*
 *.out
 *.docx
+8_bayes_reliability_results.zip
+zenodo_upload_applied_example_fits/
 
 # Quarto cache and files folders
 *_cache/

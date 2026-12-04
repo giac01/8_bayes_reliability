@@ -1,6 +1,6 @@
 # Code and results for Relative Measurement Uncertainty Paper
 
-[![Preprint](https://img.shields.io/badge/preprint-PsyArXiv-1E90FF)](https://osf.io/preprints/psyarxiv/h54k8_v1)
+[![Preprint](https://img.shields.io/badge/preprint-PsyArXiv-1E90FF)](https://osf.io/preprints/psyarxiv/h54k8)
 ![License](https://img.shields.io/github/license/giac01/8_bayes_reliability)
 ![Docker](https://img.shields.io/badge/docker-bignardig%2Ftidyverse461-2496ED?logo=docker&logoColor=white)
 ![R](https://img.shields.io/badge/R-4.6.1-276DC3?logo=r&logoColor=white)
@@ -12,7 +12,7 @@ Code for simulation studies and analyses accompanying the preprint:
 
 > **A general method for estimating reliability using Bayesian Measurement Uncertainty**
 > Giacomo Bignardi, Rogier Kievit, Paul-Christian Bürkner
-> PsyArXiv, September 30, 2025. [osf.io/preprints/psyarxiv/h54k8_v1](https://osf.io/preprints/psyarxiv/h54k8_v1)
+> PsyArXiv, November, 2026. [osf.io/preprints/psyarxiv/h54k8](https://osf.io/preprints/psyarxiv/h54k8)
 
 <details>
 <summary>Abstract</summary>
@@ -46,7 +46,9 @@ The only difference between v5 and v6 is the version of [`gbtoolbox`](https://gi
 - `helper_functions/` — shared R functions (simulation, model-fitting, and reliability-estimation helpers); `helper_functions/depreciated/` holds superseded versions kept for reference
 - `stan_models/` — Stan model files
 - `data/` — the openly available datasets used by the tutorials and applied example (see [Data sources and licences](#data-sources-and-licences) below)
-- `results/`, `results_tables/` — simulation outputs
+- `download_simulation_results_from_zenodo.R` — downloads the raw simulation results from Zenodo into `results/` (see [Simulation results](#simulation-results) below)
+- `results/` — raw simulation output (empty on GitHub; download it from [Zenodo](https://doi.org/10.5281/zenodo.23340581))
+- `results_tables/` — summary tables produced by the `_2_analysis.R` scripts
 - `applied_example_pike/` — worked applied example fitting the RMU method to real reinforcement-learning data (see [Applied example](#applied-example) below)
 - `tutorial_calculating_rmu_gonogo.qmd`, `tutorial_rmu_sum_score_reliability.qmd`, `tutorial_calculating_rmu_bandit.qmd` — worked tutorials (see [Tutorials](#tutorials) below)
 
@@ -87,14 +89,29 @@ Simulates choice/outcome sequences from a Rescorla-Wagner-style reinforcement-le
 
 Simulation functions used: **`sim_ri`** (simulates trial-by-trial choices/outcomes from learning rate, decision noise, and reward probabilities, using **`g_normaluniform`** to draw individual differences in learning rate/decision noise and **`g_softmax`** to convert beliefs into choice probabilities), **`run_study3_simulation`** (orchestrates simulation + full-MCMC Stan fit + reliability estimation, called by all three simulation scripts above)
 
+## Simulation results
+
+The raw simulation output is too large for GitHub, so it is archived on Zenodo: **[doi:10.5281/zenodo.23340581](https://doi.org/10.5281/zenodo.23340581)** (`8_bayes_reliability_results.zip`, ~255 MB). It contains one `.rds` file per HPC job: `study1_results/` (1,685 files), `study2_results/` (1,436 files) and `study3_results/` (15,673 files). These are the files that all summary tables and figures in the paper are computed from.
+
+To reproduce the tables and figures without re-running the simulations (which takes days on an HPC cluster), run this from the repository root:
+
+```r
+source("download_simulation_results_from_zenodo.R")
+```
+
+This downloads the archive, checks it is complete, and unzips it into `results/`. You can then run `2_study1_2_analysis.R`, `3_study2_2_analysis.R` and `4_study3_2_analysis.R`. You can also skip this step: if a study's folder in `results/` is empty, its analysis script runs the download script itself before continuing.
+
 ## Applied example
 
 `applied_example_pike/` applies RMU to real data: reinforcement-learning parameters from the Fluctuating Bandit task in [Pike et al. (2026)](https://www.cambridge.org/core/journals/psychological-medicine/article/recoverability-reliability-and-generalizability-of-reward-processing-parameters-and-relation-to-mental-health-symptoms/C909E875D2E161CE597FCDCEBD704562#article) (data in `data/pike_2026/`), fit with `hBayesDM::bandit4arm_4par()`. RMU is compared against test-retest and split-half reliability.
 
+Fitting the models takes many hours, so the fitted models (~4 GB) are archived on Zenodo: **[doi:10.5281/zenodo.24203448](https://doi.org/10.5281/zenodo.24203448)**. To reproduce the applied example without refitting, run `applied_example_pike/02_00_download_model_fits_from_zenodo.R`. It downloads any fits not already in `data/pike_2026/model_fits/`, checks each file's checksum, and can be re-run safely. Then render `02_02_pike_2026_bandit.qmd`. You can also skip this step: if any fits are missing, the notebook runs the download script itself when it is rendered.
+
+- `02_00_download_model_fits_from_zenodo.R` — downloads the saved model fits from Zenodo (instead of running the three fitting scripts below)
 - `02_01_pike_2026_fit_bandit_models.R` — fits the model separately to sessions 1 and 2 for the N = 115 subjects with both sessions (for test-retest reliability)
 - `02_01_pike_2026_fit_bandit_splithalf_models.R` — fits the model to first-half/second-half trials within each session, for the same N = 115 subjects (for split-half reliability)
 - `02_01_pike_2026_fit_bandit_fullsample.R` — fits the model (full-length and split-half) to the full N = 547 sample, since RMU doesn't require test-retest data
-- [`02_02_pike_2026_bandit.html`](applied_example_pike/02_02_pike_2026_bandit.html) (source: `02_02_pike_2026_bandit.qmd`) — reads the saved fits from the three scripts above and reports/compares the RMU (via `gbtoolbox::rmu()`), test-retest, and split-half reliability estimates (run the three fitting scripts first, e.g. inside `bignardig/tidyverse461:v5`; render the notebook inside `bignardig/tidyverse461:v6`)
+- [`02_02_pike_2026_bandit.html`](applied_example_pike/02_02_pike_2026_bandit.html) (source: `02_02_pike_2026_bandit.qmd`) — reads the saved fits from the three scripts above and reports/compares the RMU (via `gbtoolbox::rmu()`), test-retest, and split-half reliability estimates (it downloads the fits from Zenodo if they are missing; or run the three fitting scripts first, e.g. inside `bignardig/tidyverse461:v5`; render the notebook inside `bignardig/tidyverse461:v6`)
 
 ## Tutorials
 

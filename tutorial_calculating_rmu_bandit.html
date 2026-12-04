@@ -2450,7 +2450,7 @@ Note
 <p>You don’t need docker to follow along, though – you can also run the code the usual way, in your own R installation. The code in <a href="#setup">Setup</a> will install all the necessary R packages for you.</p>
 </div>
 </div>
-<p>This is a brief walk-through of how to calculate reliability using relative measurement uncertainty (RMU) described in our <a href="https://osf.io/preprints/psyarxiv/h54k8_v1">pre-print</a>, this time applied to a <strong>reinforcement learning task</strong> rather than a signal-detection model (see the <a href="tutorial_calculating_rmu_gonogo.html">go/no-go tutorial</a> for that example).</p>
+<p>This is a brief walk-through of how to calculate reliability using relative measurement uncertainty (RMU) described in our <a href="https://osf.io/preprints/psyarxiv/h54k8">pre-print</a>, this time applied to a <strong>reinforcement learning task</strong> rather than a signal-detection model (see the <a href="tutorial_calculating_rmu_gonogo.html">go/no-go tutorial</a> for that example).</p>
 <p>Reinforcement learning models can be fit hierarchically in a Bayesian framework, and <a href="https://github.com/CCS-Lab/hBayesDM"><code>hBayesDM</code></a> is a popular R package that ships ready-made Stan models for many common tasks, so you don’t have to write your own Stan code. This tutorial shows:</p>
 <ol type="1">
 <li>How data from a “fluctuating bandit” reinforcement learning task looks.</li>
@@ -3329,7 +3329,7 @@ height: 0px !important;
 </section>
 <section id="reliability-estimation" class="level1">
 <h1>Reliability Estimation</h1>
-<p>RMU reliability only needs the posterior draws for each participant’s parameter, from a single model fit – there’s no need for retest data or split-half models. RMU is described in the <a href="tutorial_calculating_rmu_gonogo.html#rmu">go/no-go tutorial</a> and in the <a href="https://osf.io/preprints/psyarxiv/h54k8_v1">pre-print</a>.</p>
+<p>RMU reliability only needs the posterior draws for each participant’s parameter, from a single model fit – there’s no need for retest data or split-half models. RMU is described in the <a href="tutorial_calculating_rmu_gonogo.html#rmu">go/no-go tutorial</a> and in the <a href="https://osf.io/preprints/psyarxiv/h54k8">pre-print</a>.</p>
 <section id="manually-pulling-a-matrix-of-posterior-draws" class="level2">
 <h2 class="anchored" data-anchor-id="manually-pulling-a-matrix-of-posterior-draws">Manually: pulling a matrix of posterior draws</h2>
 <p><code>rmu()</code>’s default method just needs a matrix with one row per participant and one column per posterior draw. We can pull this straight out of the <code>cmdstanr</code> fit object, for a single parameter (here, <code>Arew</code>, the reward learning rate).</p>
@@ -4435,7 +4435,7 @@ height: 0px !important;
 </section>
 <section id="empirical-reliability" class="level1">
 <h1>Empirical reliability</h1>
-<p>Next we will compare RMU to the empirical reliability method (Du Toit, 2003), which is another approach to calculating reliability for Bayesian or maximum-likelihood models. In our <a href="https://osf.io/preprints/psyarxiv/h54k8_v1">pre-print</a>, we show that point-estimates from RMU and empirical reliability when estimated from the same posterior draws should be identical in large samples.</p>
+<p>Next we will compare RMU to the empirical reliability method (Du Toit, 2003), which is another approach to calculating reliability for Bayesian or maximum-likelihood models. In our <a href="https://osf.io/preprints/psyarxiv/h54k8">pre-print</a>, we show that point-estimates from RMU and empirical reliability when estimated from the same posterior draws should be identical in large samples.</p>
 <p>Take a single parameter as an example, say the reward learning rate <code>Arew</code>. For each participant <span class="math inline">\(p\)</span>, the fitted model gives us a point estimate, <span class="math inline">\(\hat\theta_p\)</span> (<code>Arew</code>’s posterior mean for that participant), and a measure of how uncertain that estimate is, <span class="math inline">\(\hat V_p\)</span> (<code>Arew</code>’s posterior <em>variance</em> for that participant – i.e. the squared posterior SD of their <code>Arew</code> draws). Across all <span class="math inline">\(N = 115\)</span> participants, this gives us two vectors, <span class="math inline">\(\hat\theta = \{\hat\theta_1, \hat\theta_2, \dots, \hat\theta_N\}\)</span> and <span class="math inline">\(\hat V = \{\hat V_1, \hat V_2, \dots, \hat V_N\}\)</span> – exactly the <code>mean</code> and (squared) <code>sd</code> columns that <code>fit_bandit$fit$summary()</code> reports for each participant.</p>
 <p>Empirical reliability is essentially the classical reliability equation, <span class="math inline">\(\sigma^2_{\text{truescores}} / (\sigma^2_{\text{truescores}} + \sigma^2_{\text{error}})\)</span> (Revelle &amp; Condon, 2018), built from these sample quantities: the variance of the point estimates across participants stands in for true-score variance, and the average of each participant’s own posterior variance stands in for error variance:</p>
 <p><span class="math display">\[

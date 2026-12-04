@@ -37,7 +37,15 @@ The script `02_01_pike_2026_fit_bandit_splithalf_models.R` fits the Bayesian mod
 
 The script `02_01_pike_2026_fit_bandit_fullsample.R` fits the Bayesian model to the **full (N = 547) dataset** and also to split-half datasets to estimate RMU and split-half reliability on the full sample.
 
-Run the three fitting scripts once, in order, before rendering this notebook (from the `applied_example_pike/` directory, e.g. inside the `bignardig/tidyverse461:v5` or `v6` container):
+Fitting these models takes many hours, so the saved fits are archived on Zenodo ([doi:10.5281/zenodo.24203448](https://doi.org/10.5281/zenodo.24203448), ~4 GB). If they are not already in `data/pike_2026/model_fits/`, this notebook downloads them automatically when it is rendered (in the "Load saved fits" chunk below). You can also download them beforehand (from the `applied_example_pike/` directory):
+
+```{bash download-fits}
+#| eval: false
+
+Rscript 02_00_download_model_fits_from_zenodo.R
+```
+
+Alternatively, to refit the models yourself, run the three fitting scripts once, in order, before rendering this notebook (from the `applied_example_pike/` directory, e.g. inside the `bignardig/tidyverse461:v5` or `v6` container):
 
 ```{bash run-fit-scripts}
 #| eval: false
@@ -123,17 +131,30 @@ setwd("..") # set the working directory to the parent folder which has /data/
 
 fits_dir = file.path(data_dir, "model_fits")
 
-if (!file.exists(file.path(fits_dir, "fit_bandit4arm4par_t1.RDS"))) {
-  stop("No saved fits found. Run 02_01_pike_2026_fit_bandit_models.R first.")
+needed_files = c(
+  "bandit_ids_t1t2.RDS", "bandit_ids_all.RDS", "bandit_splithalf_ids.RDS",
+  paste0("fit_bandit4arm4par_",
+         c("t1", "t2", "fullsample",
+           "t1_first", "t1_second", "t2_first", "t2_second",
+           "fullsample_first", "fullsample_second"),
+         ".RDS")
+)
+missing_files = needed_files[!file.exists(file.path(fits_dir, needed_files))]
+
+# If any fits are missing (e.g. a fresh clone of the repository), download them
+# from Zenodo (https://doi.org/10.5281/zenodo.24203448, ~4 GB) first.
+if (length(missing_files) > 0) {
+  message("Missing model fits in ", fits_dir, "; downloading them from Zenodo ...")
+  source(file.path("applied_example_pike", "02_00_download_model_fits_from_zenodo.R"),
+         local = new.env())
+  missing_files = needed_files[!file.exists(file.path(fits_dir, needed_files))]
 }
-if (!file.exists(file.path(fits_dir, "fit_bandit4arm4par_fullsample.RDS"))) {
-  stop("No full-sample fit found. Run 02_01_pike_2026_fit_bandit_fullsample.R first.")
-}
-if (!file.exists(file.path(fits_dir, "fit_bandit4arm4par_t1_first.RDS"))) {
-  stop("No split-half fits found. Run 02_01_pike_2026_fit_bandit_splithalf_models.R first.")
-}
-if (!file.exists(file.path(fits_dir, "fit_bandit4arm4par_fullsample_first.RDS"))) {
-  stop("No full-sample split-half fits found. Run 02_01_pike_2026_fit_bandit_fullsample.R first.")
+if (length(missing_files) > 0) {
+  stop("Missing model fits in ", fits_dir, ": ", paste(missing_files, collapse = ", "),
+       ". The automatic download failed: run ",
+       "applied_example_pike/02_00_download_model_fits_from_zenodo.R to retry, ",
+       "download them manually from Zenodo (https://doi.org/10.5281/zenodo.24203448), ",
+       "or run the three 02_01_*.R fitting scripts to refit them.")
 }
 
 # retest sample (N = 115), time 1 / time 2

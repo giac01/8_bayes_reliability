@@ -54,11 +54,26 @@ cluster_se_mean = function(x, cluster){
 
 results_path = file.path("results","study2_results")
 
+# If the results are missing (e.g. a fresh clone of the repository), download
+# them from Zenodo (https://doi.org/10.5281/zenodo.23340581, ~255 MB) first.
+if (length(list.files(results_path, pattern = "\\.rds$")) == 0) {
+  message("No simulation results found in ", results_path,
+          "; downloading them from Zenodo ...")
+  source("download_simulation_results_from_zenodo.R", local = new.env())
+}
+
 results_files = list.files(results_path,
                            pattern = "^study2_[0-9]+_.*\\.rds$",   # excludes study2_params_list.rds
                            recursive = FALSE,
                            full.names = TRUE
 )
+if (length(results_files) == 0) {
+  stop("No simulation results found in ", results_path, ". The automatic ",
+       "download failed: run download_simulation_results_from_zenodo.R to retry, ",
+       "or download them manually from ",
+       "Zenodo (https://doi.org/10.5281/zenodo.23340581), or re-run the ",
+       "simulations with 3_study2_1_simulate.R.")
+}
 results = lapply(results_files, function(x) readRDS(x))
 results = do.call("c", results)
 
