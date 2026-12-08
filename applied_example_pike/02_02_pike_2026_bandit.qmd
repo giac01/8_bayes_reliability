@@ -691,6 +691,26 @@ rel_full_sample |>
   fmt_number(decimals = 3)
 ```
 
+### Empirical reliability (full T1 sample, N = 547)
+
+The same comparison as [above](#empirical-reliability-retest-sample-n-115), using the full-sample fit (`fit_bandit_all`), i.e. the same posterior draws as the full-sample RMU estimates.
+
+```{r empirical-reliability-full-sample}
+rel_comparison_full_sample = rel_full_sample |>
+  select(parameter, rmu = estimate) |>
+  left_join(
+    map_dfr(subj_pars, function(par) {
+      tibble(parameter = par, empirical_reliability = empirical_reliability(fit_bandit_all, par))
+    }),
+    by = "parameter"
+  ) |>
+  mutate(difference = rmu - empirical_reliability)
+
+rel_comparison_full_sample |>
+  gt() |>
+  fmt_number(columns = c(rmu, empirical_reliability, difference), decimals = 3)
+```
+
 # Attrition at retest
 
 Only 115 of the 547 time 1 participants also have time 2 data. If retest participation were related to how participants performed at time 1, the retest subsample (and so the test-retest estimates) could be unrepresentative of the full sample. Here we compare participants with and without retest data on their time 1 model parameters (posterior means from the full-sample fit), raw task performance, age, sex and the anxiety-depression factor score (`anxdep`).
