@@ -21,6 +21,18 @@ Unreliable measurement can lead to lower statistical power, attenuated effect si
 
 </details>
 
+## Where to start
+
+Open `8_bayes_reliability.Rproj` in RStudio (or set the working directory to the repository root), then:
+
+| I want to… | Open / run | Notes |
+|---|---|---|
+| Learn how to use RMU on my own data | [`tutorial_rmu_sum_score_reliability.html`](tutorial_rmu_sum_score_reliability.html), [`tutorial_calculating_rmu_bandit.html`](tutorial_calculating_rmu_bandit.html), [`tutorial_calculating_rmu_gonogo.html`](tutorial_calculating_rmu_gonogo.html) | Rendered tutorials; the `.qmd` sources can be run as-is (see [Tutorials](#tutorials)) |
+| See the applied example | [`applied_example_pike/02_02_pike_2026_bandit.html`](applied_example_pike/02_02_pike_2026_bandit.html) | Rendered output, nothing to run |
+| Reproduce the applied example | `applied_example_pike/02_02_pike_2026_bandit.qmd` | Downloads the fitted models from Zenodo if missing (~4 GB); no edits needed (see [Applied example](#applied-example)) |
+| Reproduce the simulation tables and figures | `2_study1_2_analysis.R`, `3_study2_2_analysis.R`, `4_study3_2_analysis.R` | Each downloads the simulation results from Zenodo if missing (see [Simulation results](#simulation-results)) |
+| Rerun the simulations from scratch | `*_0_slurm` (HPC) or `*_0_run_in_command_line` (Docker) | Takes days on an HPC cluster (see [Structure](#structure)) |
+
 ## Environment
 
 All code runs in the **`bignardig/tidyverse461`** Docker container (**R 4.6.1**; on the HPC the same container is used as a Singularity image, `tidyverse461.sif`). Different tags were used at different stages of the project:

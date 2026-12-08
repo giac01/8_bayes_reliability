@@ -691,6 +691,83 @@ rel_full_sample |>
   fmt_number(decimals = 3)
 ```
 
+# Attrition at retest
+
+Only 115 of the 547 time 1 participants also have time 2 data. If retest participation were related to how participants performed at time 1, the retest subsample (and so the test-retest estimates) could be unrepresentative of the full sample. Here we compare participants with and without retest data on their time 1 model parameters (posterior means from the full-sample fit), raw task performance, age, sex and the anxiety-depression factor score (`anxdep`).
+
+```{r attrition-data}
+setwd("..") # set the working directory to the parent folder which has /data/
+
+participant_data = read_csv(file.path(data_dir, "all_data.csv"), show_col_types = FALSE) %>%
+  select(id, age, Sex, anxdep)
+
+t1_performance = bandit_raw_t1 %>%
+  distinct(id, trial_nr, .keep_all = TRUE) %>%
+  group_by(id) %>%
+  summarise(
+    prop_gain  = mean(is_gain),             # proportion of trials with a reward
+    prop_loss  = mean(is_loss),             # proportion of trials with a punishment
+    net_points = sum(is_gain) - sum(is_loss),
+    .groups = "drop"
+  )
+
+attrition_df = extract_indpars(fit_bandit_all, ids_all) %>%
+  left_join(t1_performance, by = "id") %>%
+  left_join(participant_data, by = "id") %>%
+  mutate(retested = id %in% ids_t1)
+
+attrition_df %>% count(retested)
+```
+
+```{r attrition-comparison}
+attrition_vars = c(
+  "Reward learning rate (Arew)"     = "Arew",
+  "Punishment learning rate (Apun)" = "Apun",
+  "Reward sensitivity (R)"          = "R",
+  "Punishment sensitivity (P)"      = "P",
+  "Proportion rewarded trials"      = "prop_gain",
+  "Proportion punished trials"      = "prop_loss",
+  "Net points"                      = "net_points",
+  "Age"                             = "age",
+  "Anxiety-depression score"        = "anxdep"
+)
+
+attrition_results = imap_dfr(attrition_vars, function(v, label) {
+  x = na.omit(attrition_df[[v]][attrition_df$retested])
+  y = na.omit(attrition_df[[v]][!attrition_df$retested])
+  pooled_sd = sqrt(((length(x) - 1) * var(x) + (length(y) - 1) * var(y)) / (length(x) + length(y) - 2))
+  tibble(
+    variable      = label,
+    mean_retest   = mean(x),
+    mean_t1_only  = mean(y),
+    cohens_d      = (mean(x) - mean(y)) / pooled_sd,
+    p_welch       = t.test(x, y)$p.value
+  )
+})
+
+attrition_results |>
+  gt() |>
+  cols_label(
+    variable     = "Variable",
+    mean_retest  = "Retest (N = 115)",
+    mean_t1_only = "Time 1 only (N = 432)",
+    cohens_d     = "Cohen's d",
+    p_welch      = "p (Welch t-test)"
+  ) |>
+  fmt_number(decimals = 3)
+```
+
+```{r attrition-sex}
+sex_table = attrition_df %>%
+  filter(Sex %in% c("Female", "Male")) %>%
+  with(table(Sex, retested))
+
+sex_table
+chisq.test(sex_table)
+```
+
+Participants who returned for the retest session did not differ meaningfully from those who did not: all standardised differences were small (|d| < 0.2) and none were statistically significant. Retest participation therefore does not appear to depend on time 1 task performance, model parameters or demographics, so the gap between test-retest reliability and RMU is unlikely to reflect selection bias in who returned. Note that this only rules out selection on the variables measured here, and that we cannot tell from these data whether non-retested participants dropped out or were never invited back.
+
 # Split-half reliability
 
 In this section, we split the data from each timepoint/session into two equally sized halves. We then fit the models on each split-half dataset independently.

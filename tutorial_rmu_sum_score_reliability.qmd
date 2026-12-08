@@ -407,6 +407,55 @@ var(posterior_means_test) / true_score_variance_estimate
 
 Two things to take away from this. First, the variance of the posterior means is *not* an estimate of the true score variance -- it is deflated by shrinkage -- so if you want the true score variance, use the model's `sd(Intercept)` estimate. Second, the posterior means are only shrunk by the same amount for every mouse in a balanced design. When the number of measurements differs between mice, as in the censored example [below](#beyond-coefficient-alpha), mice with fewer measurements are shrunk more, and the posterior means are no longer just a rescaled version of the mean scores.
 
+## (5) Empirical reliability
+
+Finally, we can compare RMU to the empirical reliability method (Du Toit, 2003), another way of calculating reliability from a Bayesian (or maximum-likelihood) model. In our [pre-print](https://osf.io/h54k8), we show that point estimates from RMU and empirical reliability, calculated from the same posterior draws, should be identical in large samples.
+
+For each mouse $i$, the fitted model gives us a point estimate, $\hat\theta_i$ (the posterior mean of its random intercept -- the same `posterior_means_test` we used above), and a measure of how uncertain that estimate is, $\hat V_i$ (the posterior *variance* of its random intercept, i.e. the squared posterior SD). Empirical reliability is the classical reliability equation, $\sigma^2_{\text{truescores}} / (\sigma^2_{\text{truescores}} + \sigma^2_{\text{error}})$, built from these quantities: the variance of the posterior means across mice stands in for true-score variance, and the average posterior variance stands in for error variance:
+
+$$
+\text{Empirical Reliability} = \frac{\widehat{\text{Var}}(\hat\theta)}{\widehat{\text{Var}}(\hat\theta) + \sum_{i=1}^{N} \hat V_i / N}
+$$
+
+Unlike RMU, empirical reliability doesn't need the full matrix of posterior draws -- just each mouse's posterior mean and posterior variance. Here we compute both from the `posterior_draws` matrix we extracted for [Option 2](#option-2-extract-the-posterior-draws-yourself) (mice on the rows, draws on the columns):
+
+```{r}
+
+theta_hat = rowMeans(posterior_draws)          # each mouse's posterior mean
+V_hat     = apply(posterior_draws, 1, var)     # each mouse's posterior variance
+
+empirical_reliability = var(theta_hat) / (var(theta_hat) + mean(V_hat))
+
+data.frame(
+  quantity = c(
+    "Reliability from the formula",
+    "RMU",
+    "Empirical reliability"
+  ),
+  estimate = c(
+    true_score_variance/(true_score_variance+error_variance/J),
+    rmu_brms$mouse__Intercept$hdci$rmu_estimate,
+    empirical_reliability
+  ) |> round(3)
+)
+
+```
+
+This also connects back to section (4). The denominator, $\widehat{\text{Var}}(\hat\theta) + \sum_i \hat V_i / N$, is the variance of the posterior means plus the average variance around them -- which, by the law of total variance, is the total variance of all the posterior draws pooled across mice, and is close to the model's estimate of the true score variance:
+
+```{r}
+
+c(
+  denominator                  = var(theta_hat) + mean(V_hat),
+  true_score_variance_estimate = true_score_variance_estimate
+) |> round(3)
+
+```
+
+So empirical reliability is essentially the same quantity as the "variance of the posterior means relative to the true score variance" ratio we calculated in section (4): the shrinkage of the posterior means is exactly what tells us how reliable they are.
+
+The two methods agree closely, but note the asymmetry: RMU comes with a credible interval (the `hdci` columns above), while empirical reliability gives only a single point estimate. So when the two *do* disagree, empirical reliability alone can't tell you whether that's a genuine disagreement or just within RMU's own uncertainty. For another comparison of the two, on a reinforcement learning model, see the [bandit tutorial](tutorial_calculating_rmu_bandit.html#empirical-reliability).
+
 # Recap of simulation code
 
 Just to check this wasn't a fluke, we can play around with the parameters J and true_score_variance and error_variance below to show that we get the correct result across different simulation conditions:

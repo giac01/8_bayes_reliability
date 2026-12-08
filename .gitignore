@@ -43,3 +43,6 @@ Reviewer-Comments*.pdf
 stan_models/**
 !stan_models/**/
 !stan_models/**/*.stan
+
+/.quarto/
+**/*.quarto_ipynb
